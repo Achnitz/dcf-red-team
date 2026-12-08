@@ -1,0 +1,161 @@
+import csv
+import io
+import math
+from dataclasses import replace
+
+import pytest
+
+from dcf_red_team.cases import (
+    CASES, MIN_MATERIALITY, Case, reference_case, reference_inputs, validate_case,
+)
+from dcf_red_team.model import DCFInputs, run_dcf, wacc
+from dcf_red_team.render import render_csv
+from dcf_red_team.taxonomy import ERROR_TYPES, NO_ERROR, is_known
+
+
+def _flat(**kw) -> DCFInputs:
+    """Three years of identical flows: easy to check by hand."""
+    base = dict(
+        name="flat", currency="x", years=(2027, 2028, 2029),
+        revenue=(100.0,) * 3, ebitda=(50.0,) * 3, da=(10.0,) * 3,
+        capex=(10.0,) * 3, delta_nwc=(0.0,) * 3, tax_rate=0.25,
+        cost_of_equity=0.10, pre_tax_cost_of_debt=0.08, target_debt_weight=0.0,
+        terminal_method="gordon", terminal_growth=0.0, mid_year=False,
+    )
+    base.update(kw)
+    return DCFInputs(**base)
+
+
+def test_wacc_uses_after_tax_cost_of_debt():
+    inp = _flat(target_debt_weight=0.4)
+    assert wacc(inp) == pytest.approx(0.6 * 0.10 + 0.4 * 0.08 * 0.75)
+
+
+def test_zero_growth_perpetuity_equals_flow_over_rate():
+    # FCFF = 40 * 0.75 + 10 - 10 = 30 every year. With g = 0 and end-year
+    # discounting, explicit years + Gordon TV is exactly a perpetuity: 30 / 10%.
+    out = run_dcf(_flat())
+    assert out.fcff == pytest.approx((30.0, 30.0, 30.0))
+    assert out.enterprise_value == pytest.approx(300.0)
+
+
+def test_mid_year_shifts_explicit_and_gordon_tv_by_half_a_year():
+    end = run_dcf(_flat())
+    mid = run_dcf(_flat(mid_year=True))
+    assert mid.discount_period == (0.5, 1.5, 2.5)
+    assert mid.tv_discount_period == 2.5
+    # every flow moves half a year earlier, so EV scales by (1 + r) ** 0.5
+    assert mid.enterprise_value == pytest.approx(end.enterprise_value * 1.1 ** 0.5)
+
+
+def test_exit_multiple_tv_is_always_discounted_at_year_end():
+    mid = run_dcf(_flat(terminal_method="exit_multiple", exit_multiple=8.0, mid_year=True))
+    assert mid.terminal_value == pytest.approx(400.0)
+    assert mid.tv_discount_period == 3.0
+    assert mid.pv_terminal_value == pytest.approx(400.0 / 1.1 ** 3)
+
+
+def test_bridge_signs():
+    out = run_dcf(_flat(net_debt=50.0, nci=20.0, associates=5.0, shares_outstanding=10.0))
+    assert out.equity_value == pytest.approx(300.0 - 50.0 - 20.0 + 5.0)
+    assert out.value_per_share == pytest.approx(23.5)
+
+
+def test_gordon_rejects_growth_at_or_above_wacc():
+    with pytest.raises(ValueError):
+        run_dcf(_flat(terminal_growth=0.10))
+
+
+def test_input_validation():
+    with pytest.raises(ValueError):
+        _flat(capex=(10.0, 10.0))
+    with pytest.raises(ValueError):
+        _flat(years=(2027, 2029, 2030))
+    with pytest.raises(ValueError):
+        _flat(terminal_method="dividend")
+
+
+def test_reference_model_independent_recomputation():
+    inp = reference_inputs()
+    r = 0.6 * 0.145 + 0.4 * 0.12 * (1 - 0.34)
+    ev = 0.0
+    last = 0.0
+    for t in range(5):
+        f = (inp.ebitda[t] - inp.da[t]) * 0.66 + inp.da[t] - inp.capex[t] - inp.delta_nwc[t]
+        ev += f / (1 + r) ** (t + 0.5)
+        last = f
+    ev += last * 1.045 / (r - 0.045) / (1 + r) ** 4.5
+    equity = ev - 650 + 40 - 120
+    out = run_dcf(inp)
+    assert out.wacc == pytest.approx(r)
+    assert out.enterprise_value == pytest.approx(ev)
+    assert out.value_per_share == pytest.approx(equity / 100)
+    # sanity: terminal capex above D&A while growing, positive equity
+    assert inp.capex[-1] > inp.da[-1] and out.equity_value > 0
+
+
+def test_reference_case_is_a_valid_control():
+    case = reference_case()
+    validate_case(case)
+    assert case.error_type == NO_ERROR
+    assert case.answer_key()["impact_pct"] == 0
+
+
+def test_validation_rejects_immaterial_or_unknown_errors():
+    clean = reference_case()
+    tiny = replace(clean.as_modelled, value_per_share=clean.corrected.value_per_share * 1.001)
+    with pytest.raises(ValueError):
+        validate_case(replace(clean, id="t", error_type="bridge_missing_nci", as_modelled=tiny))
+    with pytest.raises(ValueError):
+        validate_case(replace(clean, id="t", error_type="made_up"))
+    # a material deviation with a known type passes
+    big = replace(clean.as_modelled,
+                  value_per_share=clean.corrected.value_per_share * (1 + 2 * MIN_MATERIALITY))
+    validate_case(replace(clean, id="t", error_type="bridge_missing_nci", as_modelled=big))
+
+
+def test_rendered_csv_ties_to_engine():
+    inp = reference_inputs()
+    out = run_dcf(inp)
+    rows = list(csv.reader(io.StringIO(render_csv(inp, out))))
+    header = rows[0]
+    assert header == ["section", "line_item", "2027", "2028", "2029", "2030", "2031", "value"]
+    by_item = {r[1]: r for r in rows[1:]}
+    assert float(by_item["value_per_share"][-1]) == pytest.approx(out.value_per_share, abs=1e-4)
+    assert [float(x) for x in by_item["fcff"][2:7]] == pytest.approx(list(out.fcff), abs=0.005)
+    assert by_item["discounting"][-1] == "mid-year"
+    # the bridge in the CSV adds up to equity value to the cent
+    v = {k: float(by_item[k][-1]) for k in (
+        "enterprise_value", "less_net_debt", "less_non_controlling_interests",
+        "plus_associates", "equity_value")}
+    assert math.isclose(
+        v["enterprise_value"] - v["less_net_debt"] - v["less_non_controlling_interests"]
+        + v["plus_associates"], v["equity_value"], abs_tol=0.02)
+
+
+def test_taxonomy_covers_backlog_error_types():
+    assert set(ERROR_TYPES) == {
+        "tv_double_count", "mid_year_misapplied", "bridge_missing_nci",
+        "wacc_book_weights", "growth_above_wacc", "capex_da_mismatch",
+    }
+    assert all(is_known(k) for k in ERROR_TYPES) and is_known(NO_ERROR)
+
+
+def test_all_registered_cases_are_valid_and_unique():
+    ids = set()
+    for make in CASES:
+        case = make()
+        assert isinstance(case, Case)
+        validate_case(case)
+        assert case.id not in ids
+        ids.add(case.id)
+
+
+def test_committed_example_matches_build(tmp_path):
+    from pathlib import Path
+    from dcf_red_team.build_cases import build_all
+    build_all(tmp_path)
+    repo = Path(__file__).resolve().parent.parent
+    for name in ("model.csv", "answer_key.json"):
+        committed = (repo / "examples" / "control-00" / name).read_text(encoding="utf-8")
+        assert committed == (tmp_path / "examples" / "control-00" / name).read_text(encoding="utf-8")

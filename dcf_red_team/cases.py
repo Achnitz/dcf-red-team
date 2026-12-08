@@ -1,0 +1,115 @@
+"""Case format, validation and the reference (clean) model.
+
+A case is a valuation model with exactly one planted error, plus its answer key:
+- ``model.csv``: what the auditor sees (rendered by ``render.render_csv``)
+- ``answer_key.json``: error type, where it sits, what it does to the value,
+  and the as-modelled vs corrected value per share, both computed by the engine.
+
+Cases are defined in code (``CASES``) and written to ``cases/<id>/`` by
+``python -m dcf_red_team.build_cases``. The clean reference model in
+``examples/`` is a control with nothing planted: an auditor that "finds" an
+error there is producing a false positive.
+"""
+from __future__ import annotations
+
+from dataclasses import dataclass
+from typing import Callable
+
+from .model import DCFInputs, DCFOutput, run_dcf
+from .taxonomy import NO_ERROR, is_known
+
+MIN_MATERIALITY = 0.01  # a planted error must move value per share by at least 1%
+
+
+@dataclass(frozen=True)
+class Case:
+    id: str
+    title: str
+    error_type: str
+    location: str            # section and line item(s) where the error shows
+    description: str         # what is wrong and how a reviewer would spot it
+    inputs: DCFInputs        # inputs as shown in the model
+    as_modelled: DCFOutput   # the computed lines as shown (with the error)
+    corrected: DCFOutput     # the engine's correct result
+    corrected_inputs: DCFInputs | None = None  # only when the error sits in an input
+                                               # (e.g. book-value WACC weights)
+
+    def answer_key(self) -> dict:
+        return {
+            "id": self.id,
+            "title": self.title,
+            "error_type": self.error_type,
+            "location": self.location,
+            "description": self.description,
+            "value_per_share_as_modelled": round(self.as_modelled.value_per_share, 4),
+            "value_per_share_corrected": round(self.corrected.value_per_share, 4),
+            "impact_pct": round(self.impact(), 6),
+        }
+
+    def impact(self) -> float:
+        return self.as_modelled.value_per_share / self.corrected.value_per_share - 1
+
+
+def validate_case(case: Case) -> None:
+    """Raise ValueError if a case breaks the format rules."""
+    if not is_known(case.error_type):
+        raise ValueError(f"{case.id}: unknown error_type {case.error_type!r}")
+    if not case.location.strip():
+        raise ValueError(f"{case.id}: location is required")
+    if len(case.description) < 60:
+        raise ValueError(f"{case.id}: description must explain the error")
+    if case.corrected != run_dcf(case.corrected_inputs or case.inputs):
+        raise ValueError(f"{case.id}: corrected output must come from the engine")
+    if case.error_type == NO_ERROR:
+        if case.as_modelled != case.corrected:
+            raise ValueError(f"{case.id}: a control model cannot differ from the engine")
+    elif abs(case.impact()) < MIN_MATERIALITY:
+        raise ValueError(f"{case.id}: planted error moves value by less than 1%")
+
+
+def reference_inputs() -> DCFInputs:
+    """Fictional mid-sized grid services company. All figures invented, BRL million."""
+    return DCFInputs(
+        name="Northwind Grid Services (fictional)",
+        currency="BRL million",
+        years=(2027, 2028, 2029, 2030, 2031),
+        revenue=(1200.0, 1290.0, 1380.0, 1460.0, 1530.0),
+        ebitda=(300.0, 330.0, 360.0, 385.0, 405.0),
+        da=(80.0, 86.0, 92.0, 97.0, 101.0),
+        capex=(110.0, 112.0, 115.0, 112.0, 108.0),
+        delta_nwc=(12.0, 9.0, 9.0, 8.0, 7.0),
+        tax_rate=0.34,
+        cost_of_equity=0.145,
+        pre_tax_cost_of_debt=0.12,
+        target_debt_weight=0.40,
+        terminal_method="gordon",
+        terminal_growth=0.045,
+        mid_year=True,
+        net_debt=650.0,
+        nci=120.0,
+        associates=40.0,
+        shares_outstanding=100.0,
+    )
+
+
+def reference_case() -> Case:
+    inputs = reference_inputs()
+    out = run_dcf(inputs)
+    return Case(
+        id="control-00",
+        title="Clean reference model (control)",
+        error_type=NO_ERROR,
+        location="none",
+        description=(
+            "Nothing is planted. Mid-year discounting is applied to the explicit flows and "
+            "to the Gordon terminal value alike, the bridge deducts net debt and NCI and adds "
+            "associates, and terminal capex stays above D&A while the business grows."
+        ),
+        inputs=inputs,
+        as_modelled=out,
+        corrected=out,
+    )
+
+
+# Planted-error cases, added one at a time. Each entry builds a Case.
+CASES: list[Callable[[], Case]] = []

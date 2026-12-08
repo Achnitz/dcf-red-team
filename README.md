@@ -1,0 +1,89 @@
+# dcf-red-team
+
+[![tests](https://github.com/Achnitz/dcf-red-team/actions/workflows/tests.yml/badge.svg)](https://github.com/Achnitz/dcf-red-team/actions/workflows/tests.yml)
+
+**Valuation models with one planted error each, and an answer key, for testing whether an LLM can review a DCF the way a deal team does.**
+
+In [`llm-finance-eval`](https://github.com/Achnitz/llm-finance-eval), frontier models now get single-step corporate finance calculations right almost every time. Reviewing someone else's model is a different job. Nobody asks you for a number. You get a page of computed lines and have to say what does not tie out: a terminal value counted twice, a mid-year shift applied to the explicit flows but not to the terminal value, an EV-to-equity bridge with no NCI. This repo builds that kind of review task.
+
+Built by an M&A practitioner. All companies and figures are fictional.
+
+## How it works
+
+1. **One engine, in code.** [`model.py`](dcf_red_team/model.py) is a plain DCF: FCFF from an operating projection, WACC on target market-value weights, a Gordon or exit-multiple terminal value, optional mid-year convention, and a bridge with net debt, NCI and associates. Its conventions are written at the top of the file.
+2. **One planted error per case.** A case takes a clean model and changes one thing. Both the as-modelled lines and the corrected value come from the engine, so the size of the error is computed, not estimated.
+3. **The auditor sees numbers, not formulas.** Each case is rendered as a `model.csv` of computed lines, like a pasted-values extract from a data room. The error only shows through numbers that do not tie out.
+4. **Material by construction.** Validation rejects a case whose planted error moves value per share by less than 1%.
+5. **Controls.** [`examples/control-00`](examples/control-00/) is a clean model with nothing planted. An auditor that finds an error there is producing a false positive, which matters as much as a miss.
+
+## Error types
+
+| ID | What is planted |
+|---|---|
+| `tv_double_count` | Terminal value counted twice: inside the final-year flow and again in EV, or both undiscounted and discounted |
+| `mid_year_misapplied` | Mid-year convention applied to the explicit flows but not to the Gordon terminal value, applied to an exit-multiple value, or applied twice |
+| `bridge_missing_nci` | EV built on 100% of consolidated cash flows, but the bridge does not deduct non-controlling interests |
+| `wacc_book_weights` | WACC weighted on book values of debt and equity instead of target market-value weights |
+| `growth_above_wacc` | Perpetuity growth at or above WACC, or nominal growth paired with a real WACC |
+| `capex_da_mismatch` | Terminal year with D&A well above capex (or capex near zero) while the business keeps growing |
+
+## Case format
+
+```
+cases/<id>/
+  model.csv          # what the auditor reviews
+  answer_key.json    # error type, location, description, value per share as modelled vs corrected
+```
+
+```json
+{
+  "id": "control-00",
+  "title": "Clean reference model (control)",
+  "error_type": "no_error",
+  "location": "none",
+  "description": "Nothing is planted. ...",
+  "value_per_share_as_modelled": 14.0713,
+  "value_per_share_corrected": 14.0713,
+  "impact_pct": 0.0
+}
+```
+
+`model.csv` has three sections in one table: `assumptions` (tax, cost of equity and debt, weights, WACC, discounting convention, terminal method), `projection` (revenue to FCFF, discount periods and factors, PV by year) and `valuation` (terminal value, EV, the bridge, value per share).
+
+## Status
+
+| Step | Status |
+|---|---|
+| Engine, renderer, error taxonomy, case validation, clean control model, tests and CI | Done |
+| Planted-error cases, one per error type | Next, one at a time |
+| Auditor: send `model.csv` to an LLM, ask for the error type and location, score against the answer key (hit, wrong type, wrong place, false positive on controls) | After the first cases |
+
+## Quickstart
+
+```bash
+git clone https://github.com/Achnitz/dcf-red-team.git
+cd dcf-red-team
+pip install -r requirements.txt
+
+python -m pytest -q                 # engine, rendering and case checks
+python -m dcf_red_team.build_cases  # regenerate examples/ and cases/ from code
+```
+
+The committed `model.csv` and `answer_key.json` files are build outputs. CI rebuilds them and fails if they drift from the code.
+
+## Repo structure
+
+```
+dcf_red_team/
+  model.py        # reference DCF engine (no dependencies)
+  render.py       # model -> CSV the auditor reviews
+  taxonomy.py     # error types
+  cases.py        # case format, validation, clean reference model, CASES registry
+  build_cases.py  # writes examples/ and cases/
+examples/control-00/   # clean control model
+tests/                 # hand-checkable engine tests, independent recomputation, case validation
+```
+
+## License
+
+MIT

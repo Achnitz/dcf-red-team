@@ -1,0 +1,10 @@
+{
+  "id": "control-00",
+  "title": "Clean reference model (control)",
+  "error_type": "no_error",
+  "location": "none",
+  "description": "Nothing is planted. Mid-year discounting is applied to the explicit flows and to the Gordon terminal value alike, the bridge deducts net debt and NCI and adds associates, and terminal capex stays above D&A while the business grows.",
+  "value_per_share_as_modelled": 14.0713,
+  "value_per_share_corrected": 14.0713,
+  "impact_pct": 0.0
+}
