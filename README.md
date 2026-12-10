@@ -27,6 +27,15 @@ Built by an M&A practitioner. All companies and figures are fictional.
 | `growth_above_wacc` | Perpetuity growth at or above WACC, or nominal growth paired with a real WACC |
 | `capex_da_mismatch` | Terminal year with D&A well above capex (or capex near zero) while the business keeps growing |
 
+## Cases
+
+| Case | Error type | Value per share as modelled | Corrected | Impact |
+|---|---|---|---|---|
+| [`control-00`](examples/control-00/) | none (control) | 14.0713 | 14.0713 | 0.0% |
+| [`case-01`](cases/case-01/) | `mid_year_misapplied` | 15.2057 | 14.2724 | +6.5% |
+
+Case folders have neutral names so an auditor that sees the path gets no hint. The answer is in each `answer_key.json`.
+
 ## Case format
 
 ```
@@ -55,7 +64,7 @@ cases/<id>/
 | Step | Status |
 |---|---|
 | Engine, renderer, error taxonomy, case validation, clean control model, tests and CI | Done |
-| Planted-error cases, one per error type | Next, one at a time |
+| Planted-error cases, one per error type | 1 of 6 done (`mid_year_misapplied`); next ones added one at a time |
 | Auditor: send `model.csv` to an LLM, ask for the error type and location, score against the answer key (hit, wrong type, wrong place, false positive on controls) | After the first cases |
 
 ## Quickstart
@@ -75,12 +84,13 @@ The committed `model.csv` and `answer_key.json` files are build outputs. CI rebu
 
 ```
 dcf_red_team/
-  model.py        # reference DCF engine (no dependencies)
+  model.py        # reference DCF engine (no dependencies) + with_terminal() for terminal-value errors
   render.py       # model -> CSV the auditor reviews
   taxonomy.py     # error types
   cases.py        # case format, validation, clean reference model, CASES registry
   build_cases.py  # writes examples/ and cases/
 examples/control-00/   # clean control model
+cases/case-NN/         # planted-error cases (model.csv + answer_key.json)
 tests/                 # hand-checkable engine tests, independent recomputation, case validation
 ```
 

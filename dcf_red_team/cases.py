@@ -13,9 +13,10 @@ error there is producing a false positive.
 from __future__ import annotations
 
 from dataclasses import dataclass
+from dataclasses import replace
 from typing import Callable
 
-from .model import DCFInputs, DCFOutput, run_dcf
+from .model import DCFInputs, DCFOutput, run_dcf, with_terminal
 from .taxonomy import NO_ERROR, is_known
 
 MIN_MATERIALITY = 0.01  # a planted error must move value per share by at least 1%
@@ -112,4 +113,34 @@ def reference_case() -> Case:
 
 
 # Planted-error cases, added one at a time. Each entry builds a Case.
-CASES: list[Callable[[], Case]] = []
+# Case ids are neutral (case-01, case-02, ...) so the folder name does not give
+# the answer away to an auditor that sees it.
+
+
+def case_01() -> Case:
+    """Exit-multiple terminal value pulled forward half a year by the mid-year shift."""
+    inputs = replace(reference_inputs(), terminal_method="exit_multiple", exit_multiple=7.0)
+    corrected = run_dcf(inputs)  # exit value discounted at N = 5.0
+    as_modelled = with_terminal(
+        inputs, corrected, tv_discount_period=corrected.tv_discount_period - 0.5
+    )
+    return Case(
+        id="case-01",
+        title="Mid-year shift applied to an exit-multiple terminal value",
+        error_type="mid_year_misapplied",
+        location="valuation / terminal_value_discount_period (and pv_terminal_value)",
+        description=(
+            "The terminal value is 7.0x 2031 EBITDA: a sale price at the end of 2031, so it "
+            "is discounted 5.0 years. The model reuses the last explicit flow's mid-year "
+            "period (4.5) for it, which pulls the exit value half a year forward and "
+            "overstates its present value by (1 + WACC)^0.5. Mid-year discounting is right "
+            "for flows earned through the year, and for a Gordon value built on them, but "
+            "not for a point-in-time exit price."
+        ),
+        inputs=inputs,
+        as_modelled=as_modelled,
+        corrected=corrected,
+    )
+
+
+CASES: list[Callable[[], Case]] = [case_01]

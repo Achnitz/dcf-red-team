@@ -8,7 +8,7 @@ import pytest
 from dcf_red_team.cases import (
     CASES, MIN_MATERIALITY, Case, reference_case, reference_inputs, validate_case,
 )
-from dcf_red_team.model import DCFInputs, run_dcf, wacc
+from dcf_red_team.model import DCFInputs, run_dcf, wacc, with_terminal
 from dcf_red_team.render import render_csv
 from dcf_red_team.taxonomy import ERROR_TYPES, NO_ERROR, is_known
 
@@ -151,11 +151,64 @@ def test_all_registered_cases_are_valid_and_unique():
         ids.add(case.id)
 
 
-def test_committed_example_matches_build(tmp_path):
+def test_committed_files_match_build(tmp_path):
     from pathlib import Path
     from dcf_red_team.build_cases import build_all
     build_all(tmp_path)
     repo = Path(__file__).resolve().parent.parent
-    for name in ("model.csv", "answer_key.json"):
-        committed = (repo / "examples" / "control-00" / name).read_text(encoding="utf-8")
-        assert committed == (tmp_path / "examples" / "control-00" / name).read_text(encoding="utf-8")
+    folders = [("examples", "control-00")] + [("cases", make().id) for make in CASES]
+    for base, case_id in folders:
+        for name in ("model.csv", "answer_key.json"):
+            committed = (repo / base / case_id / name).read_text(encoding="utf-8")
+            assert committed == (tmp_path / base / case_id / name).read_text(encoding="utf-8")
+
+
+def test_with_terminal_without_overrides_is_the_engine():
+    inp = reference_inputs()
+    out = run_dcf(inp)
+    assert with_terminal(inp, out) == out
+
+
+def test_with_terminal_recomputes_everything_downstream():
+    inp = _flat(net_debt=50.0, shares_outstanding=10.0)
+    out = run_dcf(inp)  # EV 300, TV = 30 / 10% = 300 at t = 3
+    doubled = with_terminal(inp, out, terminal_value=600.0)
+    assert doubled.pv_terminal_value == pytest.approx(600.0 / 1.1 ** 3)
+    assert doubled.enterprise_value == pytest.approx(300.0 + 300.0 / 1.1 ** 3)
+    assert doubled.value_per_share == pytest.approx((doubled.enterprise_value - 50.0) / 10.0)
+    assert doubled.pv_fcff == out.pv_fcff and doubled.wacc == out.wacc
+
+
+def _case(case_id):
+    return next(c for c in (make() for make in CASES) if c.id == case_id)
+
+
+def test_case_01_exit_value_pulled_forward_half_a_year():
+    case = _case("case-01")
+    inp = case.inputs
+    assert inp.mid_year and inp.terminal_method == "exit_multiple"
+    # independent recomputation from the stated inputs
+    r = 0.6 * 0.145 + 0.4 * 0.12 * (1 - 0.34)
+    pv_explicit = 0.0
+    for t in range(5):
+        f = (inp.ebitda[t] - inp.da[t]) * 0.66 + inp.da[t] - inp.capex[t] - inp.delta_nwc[t]
+        pv_explicit += f / (1 + r) ** (t + 0.5)
+    tv = 7.0 * 405.0
+    bridge = -650.0 - 120.0 + 40.0
+    right = (pv_explicit + tv / (1 + r) ** 5 + bridge) / 100
+    wrong = (pv_explicit + tv / (1 + r) ** 4.5 + bridge) / 100
+    assert case.corrected.value_per_share == pytest.approx(right)
+    assert case.as_modelled.value_per_share == pytest.approx(wrong)
+    # the error overstates PV of the exit value by exactly (1 + WACC)^0.5
+    assert case.as_modelled.pv_terminal_value / case.corrected.pv_terminal_value == pytest.approx((1 + r) ** 0.5)
+    key = case.answer_key()
+    assert key["error_type"] == "mid_year_misapplied"
+    assert key["value_per_share_corrected"] == 14.2724
+    assert key["value_per_share_as_modelled"] == 15.2057
+    # visible in the CSV: an exit-multiple value at the last mid-year period, and
+    # everything else (explicit flows, bridge) ties out
+    rows = {r[1]: r for r in csv.reader(io.StringIO(render_csv(inp, case.as_modelled)))}
+    assert rows["terminal_method"][-1] == "exit_multiple"
+    assert rows["terminal_value_discount_period"][-1] == "4.5"
+    assert rows["discount_period"][-2] == "4.5"
+    assert float(rows["terminal_value"][-1]) == pytest.approx(2835.0)

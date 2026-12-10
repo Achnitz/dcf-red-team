@@ -21,7 +21,7 @@ Conventions (the "correct" behaviour the planted errors deviate from):
 """
 from __future__ import annotations
 
-from dataclasses import dataclass, field, asdict
+from dataclasses import dataclass, field, asdict, replace
 
 
 @dataclass(frozen=True)
@@ -125,6 +125,36 @@ def run_dcf(inputs: DCFInputs) -> DCFOutput:
         pv_fcff=pv_fcff,
         terminal_value=tv,
         tv_discount_period=tv_period,
+        pv_terminal_value=pv_tv,
+        enterprise_value=ev,
+        equity_value=equity,
+        value_per_share=equity / inputs.shares_outstanding,
+    )
+
+
+def with_terminal(
+    inputs: DCFInputs,
+    out: DCFOutput,
+    *,
+    terminal_value: float | None = None,
+    tv_discount_period: float | None = None,
+) -> DCFOutput:
+    """Recompute a model's valuation lines with a different terminal value treatment.
+
+    Used to build the as-modelled side of a planted error that sits in the
+    terminal value (wrong discount period, value counted twice): the explicit
+    period, WACC and bridge stay exactly as the engine computed them, and every
+    line downstream of the terminal value is recomputed, not patched.
+    """
+    tv = out.terminal_value if terminal_value is None else terminal_value
+    period = out.tv_discount_period if tv_discount_period is None else tv_discount_period
+    pv_tv = tv / (1 + out.wacc) ** period
+    ev = sum(out.pv_fcff) + pv_tv
+    equity = ev - inputs.net_debt - inputs.nci + inputs.associates
+    return replace(
+        out,
+        terminal_value=tv,
+        tv_discount_period=period,
         pv_terminal_value=pv_tv,
         enterprise_value=ev,
         equity_value=equity,
