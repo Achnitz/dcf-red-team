@@ -160,3 +160,26 @@ def with_terminal(
         equity_value=equity,
         value_per_share=equity / inputs.shares_outstanding,
     )
+
+
+def with_tv_in_final_flow(inputs: DCFInputs, out: DCFOutput) -> DCFOutput:
+    """Fold the terminal value into the final-year flow and still add it to EV.
+
+    Builds the as-modelled side of a ``tv_double_count`` error: the analyst adds
+    the terminal value to the last FCFF line (a common layout for exit-year cash
+    flows), discounts that line with the explicit flows, and then adds the PV of
+    the terminal value to EV a second time. The terminal value itself, WACC and
+    the bridge are the engine's; FCFF, PV and every line below are recomputed.
+    """
+    fcff = out.fcff[:-1] + (out.fcff[-1] + out.terminal_value,)
+    pv_fcff = tuple(f * df for f, df in zip(fcff, out.discount_factor))
+    ev = sum(pv_fcff) + out.pv_terminal_value
+    equity = ev - inputs.net_debt - inputs.nci + inputs.associates
+    return replace(
+        out,
+        fcff=fcff,
+        pv_fcff=pv_fcff,
+        enterprise_value=ev,
+        equity_value=equity,
+        value_per_share=equity / inputs.shares_outstanding,
+    )

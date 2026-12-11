@@ -8,7 +8,7 @@ import pytest
 from dcf_red_team.cases import (
     CASES, MIN_MATERIALITY, Case, reference_case, reference_inputs, validate_case,
 )
-from dcf_red_team.model import DCFInputs, run_dcf, wacc, with_terminal
+from dcf_red_team.model import DCFInputs, run_dcf, wacc, with_terminal, with_tv_in_final_flow
 from dcf_red_team.render import render_csv
 from dcf_red_team.taxonomy import ERROR_TYPES, NO_ERROR, is_known
 
@@ -212,3 +212,51 @@ def test_case_01_exit_value_pulled_forward_half_a_year():
     assert rows["terminal_value_discount_period"][-1] == "4.5"
     assert rows["discount_period"][-2] == "4.5"
     assert float(rows["terminal_value"][-1]) == pytest.approx(2835.0)
+
+
+def test_with_tv_in_final_flow_counts_the_terminal_value_twice():
+    inp = _flat(net_debt=50.0, shares_outstanding=10.0)
+    out = run_dcf(inp)  # FCFF 30 a year, TV 300 at t = 3, EV 300
+    bad = with_tv_in_final_flow(inp, out)
+    assert bad.fcff == pytest.approx((30.0, 30.0, 330.0))
+    assert bad.pv_fcff[-1] == pytest.approx(330.0 / 1.1 ** 3)
+    assert bad.terminal_value == out.terminal_value
+    assert bad.pv_terminal_value == out.pv_terminal_value
+    # EV overstated by exactly the PV of the terminal value
+    assert bad.enterprise_value - out.enterprise_value == pytest.approx(300.0 / 1.1 ** 3)
+    assert bad.value_per_share == pytest.approx((bad.enterprise_value - 50.0) / 10.0)
+
+
+def test_case_02_terminal_value_inside_final_flow_and_added_again():
+    case = _case("case-02")
+    inp = case.inputs
+    assert not inp.mid_year and inp.terminal_method == "gordon"
+    # independent recomputation from the stated inputs (end-year discounting)
+    r = 0.6 * 0.145 + 0.4 * 0.12 * (1 - 0.34)
+    flows = [
+        (inp.ebitda[t] - inp.da[t]) * 0.66 + inp.da[t] - inp.capex[t] - inp.delta_nwc[t]
+        for t in range(5)
+    ]
+    pv_explicit = sum(f / (1 + r) ** (t + 1) for t, f in enumerate(flows))
+    tv = flows[-1] * 1.045 / (r - 0.045)
+    pv_tv = tv / (1 + r) ** 5
+    bridge = -650.0 - 120.0 + 40.0
+    right = (pv_explicit + pv_tv + bridge) / 100
+    wrong = (pv_explicit + 2 * pv_tv + bridge) / 100
+    assert case.corrected.value_per_share == pytest.approx(right)
+    assert case.as_modelled.value_per_share == pytest.approx(wrong)
+    key = case.answer_key()
+    assert key["error_type"] == "tv_double_count"
+    assert key["value_per_share_corrected"] == 12.9059
+    assert key["value_per_share_as_modelled"] == 28.0151
+    # visible in the CSV: only the 2031 FCFF fails to tie to the lines above it,
+    # and it exceeds the operating flow by exactly the terminal value shown
+    rows = {r[1]: r for r in csv.reader(io.StringIO(render_csv(inp, case.as_modelled)))}
+    assert rows["discounting"][-1] == "end-year"
+    col = lambda item, i: float(rows[item][2 + i])
+    for i in range(5):
+        tie = col("nopat", i) + col("d_and_a", i) - col("capex", i) - col("increase_in_nwc", i)
+        if i < 4:
+            assert col("fcff", i) == pytest.approx(tie, abs=0.011)
+        else:
+            assert col("fcff", i) - tie == pytest.approx(float(rows["terminal_value"][-1]), abs=0.02)

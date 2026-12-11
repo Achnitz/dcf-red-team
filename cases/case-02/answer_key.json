@@ -1,0 +1,10 @@
+{
+  "id": "case-02",
+  "title": "Terminal value folded into the final-year flow and added to EV again",
+  "error_type": "tv_double_count",
+  "location": "projection / fcff 2031 (and pv_fcff 2031, sum_pv_fcff, enterprise_value)",
+  "description": "The 2031 FCFF line shows 2,833.75: the operating flow (186.64 = NOPAT + D&A - capex - increase in NWC) plus the Gordon terminal value (2,647.11). That line is discounted with the explicit flows, so the terminal value is already inside sum_pv_fcff, and pv_terminal_value (1,510.92) is then added to EV a second time. The tell is that only the 2031 FCFF does not tie to the lines above it, and EV exceeds the correct figure by exactly the PV of the terminal value.",
+  "value_per_share_as_modelled": 28.0151,
+  "value_per_share_corrected": 12.9059,
+  "impact_pct": 1.17072
+}

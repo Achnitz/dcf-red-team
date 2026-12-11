@@ -16,7 +16,7 @@ from dataclasses import dataclass
 from dataclasses import replace
 from typing import Callable
 
-from .model import DCFInputs, DCFOutput, run_dcf, with_terminal
+from .model import DCFInputs, DCFOutput, run_dcf, with_terminal, with_tv_in_final_flow
 from .taxonomy import NO_ERROR, is_known
 
 MIN_MATERIALITY = 0.01  # a planted error must move value per share by at least 1%
@@ -143,4 +143,33 @@ def case_01() -> Case:
     )
 
 
-CASES: list[Callable[[], Case]] = [case_01]
+def case_02() -> Case:
+    """Terminal value folded into the final-year flow and added to EV again."""
+    inputs = replace(reference_inputs(), mid_year=False)
+    corrected = run_dcf(inputs)
+    as_modelled = with_tv_in_final_flow(inputs, corrected)
+    last = inputs.years[-1]
+    fcff_ops = corrected.fcff[-1]
+    tv = corrected.terminal_value
+    description = (
+        f"The {last} FCFF line shows {fcff_ops + tv:,.2f}: the operating flow "
+        f"({fcff_ops:,.2f} = NOPAT + D&A - capex - increase in NWC) plus the Gordon "
+        f"terminal value ({tv:,.2f}). That line is discounted with the explicit flows, "
+        f"so the terminal value is already inside sum_pv_fcff, and pv_terminal_value "
+        f"({corrected.pv_terminal_value:,.2f}) is then added to EV a second time. The "
+        f"tell is that only the {last} FCFF does not tie to the lines above it, and EV "
+        f"exceeds the correct figure by exactly the PV of the terminal value."
+    )
+    return Case(
+        id="case-02",
+        title="Terminal value folded into the final-year flow and added to EV again",
+        error_type="tv_double_count",
+        location=f"projection / fcff {last} (and pv_fcff {last}, sum_pv_fcff, enterprise_value)",
+        description=description,
+        inputs=inputs,
+        as_modelled=as_modelled,
+        corrected=corrected,
+    )
+
+
+CASES: list[Callable[[], Case]] = [case_01, case_02]

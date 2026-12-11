@@ -33,6 +33,7 @@ Built by an M&A practitioner. All companies and figures are fictional.
 |---|---|---|---|---|
 | [`control-00`](examples/control-00/) | none (control) | 14.0713 | 14.0713 | 0.0% |
 | [`case-01`](cases/case-01/) | `mid_year_misapplied` | 15.2057 | 14.2724 | +6.5% |
+| [`case-02`](cases/case-02/) | `tv_double_count` | 28.0151 | 12.9059 | +117.1% |
 
 Case folders have neutral names so an auditor that sees the path gets no hint. The answer is in each `answer_key.json`.
 
@@ -64,7 +65,7 @@ cases/<id>/
 | Step | Status |
 |---|---|
 | Engine, renderer, error taxonomy, case validation, clean control model, tests and CI | Done |
-| Planted-error cases, one per error type | 1 of 6 done (`mid_year_misapplied`); next ones added one at a time |
+| Planted-error cases, one per error type | 2 of 6 done (`mid_year_misapplied`, `tv_double_count`); next ones added one at a time |
 | Auditor: send `model.csv` to an LLM, ask for the error type and location, score against the answer key (hit, wrong type, wrong place, false positive on controls) | After the first cases |
 
 ## Quickstart
@@ -84,7 +85,7 @@ The committed `model.csv` and `answer_key.json` files are build outputs. CI rebu
 
 ```
 dcf_red_team/
-  model.py        # reference DCF engine (no dependencies) + with_terminal() for terminal-value errors
+  model.py        # reference DCF engine (no dependencies) + helpers that plant terminal-value errors
   render.py       # model -> CSV the auditor reviews
   taxonomy.py     # error types
   cases.py        # case format, validation, clean reference model, CASES registry
