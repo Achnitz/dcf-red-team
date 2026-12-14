@@ -40,6 +40,11 @@ def render_csv(inputs: DCFInputs, out: DCFOutput) -> str:
     else:
         assumption("exit_multiple_ev_ebitda", _fmt(inputs.exit_multiple, 2))
 
+    # Disclosure notes (consolidation scope, minority stakes, ...), in the order
+    # given. A model with no notes renders exactly as before.
+    for key, text in inputs.notes.items():
+        w.writerow(["notes", key, *blank, text])
+
     def line(item: str, values) -> None:
         w.writerow(["projection", item, *[_fmt(v) for v in values], ""])
 

@@ -34,6 +34,7 @@ Built by an M&A practitioner. All companies and figures are fictional.
 | [`control-00`](examples/control-00/) | none (control) | 14.0713 | 14.0713 | 0.0% |
 | [`case-01`](cases/case-01/) | `mid_year_misapplied` | 15.2057 | 14.2724 | +6.5% |
 | [`case-02`](cases/case-02/) | `tv_double_count` | 28.0151 | 12.9059 | +117.1% |
+| [`case-03`](cases/case-03/) | `bridge_missing_nci` | 15.2713 | 14.0713 | +8.5% |
 
 Case folders have neutral names so an auditor that sees the path gets no hint. The answer is in each `answer_key.json`.
 
@@ -58,14 +59,14 @@ cases/<id>/
 }
 ```
 
-`model.csv` has three sections in one table: `assumptions` (tax, cost of equity and debt, weights, WACC, discounting convention, terminal method), `projection` (revenue to FCFF, discount periods and factors, PV by year) and `valuation` (terminal value, EV, the bridge, value per share).
+`model.csv` has up to four sections in one table: `assumptions` (tax, cost of equity and debt, weights, WACC, discounting convention, terminal method), `notes` (disclosures a reviewer needs, such as consolidation scope or minority stakes; only when a case has them), `projection` (revenue to FCFF, discount periods and factors, PV by year) and `valuation` (terminal value, EV, the bridge, value per share).
 
 ## Status
 
 | Step | Status |
 |---|---|
 | Engine, renderer, error taxonomy, case validation, clean control model, tests and CI | Done |
-| Planted-error cases, one per error type | 2 of 6 done (`mid_year_misapplied`, `tv_double_count`); next ones added one at a time |
+| Planted-error cases, one per error type | 3 of 6 done (`mid_year_misapplied`, `tv_double_count`, `bridge_missing_nci`); next ones added one at a time |
 | Auditor: send `model.csv` to an LLM, ask for the error type and location, score against the answer key (hit, wrong type, wrong place, false positive on controls) | After the first cases |
 
 ## Quickstart

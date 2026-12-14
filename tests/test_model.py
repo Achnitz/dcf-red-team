@@ -260,3 +260,55 @@ def test_case_02_terminal_value_inside_final_flow_and_added_again():
             assert col("fcff", i) == pytest.approx(tie, abs=0.011)
         else:
             assert col("fcff", i) - tie == pytest.approx(float(rows["terminal_value"][-1]), abs=0.02)
+
+
+def test_notes_render_after_assumptions_and_only_when_present():
+    inp = reference_inputs()
+    out = run_dcf(inp)
+    plain = render_csv(inp, out)
+    assert "notes," not in plain
+    noted = render_csv(replace(inp, notes={"scope": "Consolidates 100%, see note"}), out)
+    rows = list(csv.reader(io.StringIO(noted)))
+    note_rows = [r for r in rows if r[0] == "notes"]
+    assert note_rows == [["notes", "scope", "", "", "", "", "", "Consolidates 100%, see note"]]
+    # notes sit between the assumptions and the projection, and add nothing else
+    sections = [r[0] for r in rows[1:]]
+    assert sections.index("notes") > max(i for i, s in enumerate(sections) if s == "assumptions")
+    assert sections.index("notes") < sections.index("projection")
+    assert [r for r in rows if r[0] != "notes"] == list(csv.reader(io.StringIO(plain)))
+
+
+def test_case_03_bridge_leaves_out_the_minority_stake():
+    case = _case("case-03")
+    inp = case.inputs
+    assert inp.mid_year and inp.terminal_method == "gordon" and inp.nci == 0.0
+    assert case.corrected_inputs is not None and case.corrected_inputs.nci == 120.0
+    # independent recomputation from the stated inputs (same operating model as the control)
+    r = 0.6 * 0.145 + 0.4 * 0.12 * (1 - 0.34)
+    ev = 0.0
+    last = 0.0
+    for t in range(5):
+        f = (inp.ebitda[t] - inp.da[t]) * 0.66 + inp.da[t] - inp.capex[t] - inp.delta_nwc[t]
+        ev += f / (1 + r) ** (t + 0.5)
+        last = f
+    ev += last * 1.045 / (r - 0.045) / (1 + r) ** 4.5
+    right = (ev - 650.0 - 120.0 + 40.0) / 100
+    wrong = (ev - 650.0 + 40.0) / 100
+    assert case.corrected.value_per_share == pytest.approx(right)
+    assert case.as_modelled.value_per_share == pytest.approx(wrong)
+    # EV is untouched: the error sits only in the bridge, worth exactly NCI / shares
+    assert case.as_modelled.enterprise_value == case.corrected.enterprise_value
+    assert wrong - right == pytest.approx(1.20)
+    # same corrected value as the clean control: only the bridge line differs
+    assert case.corrected.value_per_share == reference_case().corrected.value_per_share
+    key = case.answer_key()
+    assert key["error_type"] == "bridge_missing_nci"
+    assert key["value_per_share_as_modelled"] == 15.2713
+    assert key["value_per_share_corrected"] == 14.0713
+    # visible in the CSV: the notes disclose a 70%-owned consolidated subsidiary and
+    # the minority stake's fair value, while the bridge deducts zero for it
+    rows = {r[1]: r for r in csv.reader(io.StringIO(render_csv(inp, case.as_modelled)))}
+    assert "70% owned" in rows["consolidation_scope"][-1]
+    assert "BRL 120 million" in rows["minority_interest"][-1]
+    assert float(rows["less_non_controlling_interests"][-1]) == 0.0
+    assert float(rows["plus_associates"][-1]) == 40.0

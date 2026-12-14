@@ -1,0 +1,10 @@
+{
+  "id": "case-03",
+  "title": "Consolidated EV with no deduction for the minority stake in a subsidiary",
+  "error_type": "bridge_missing_nci",
+  "location": "valuation / less_non_controlling_interests (and equity_value, value_per_share)",
+  "description": "The projection consolidates 100% of Northwind Transmissao Sul, a 70%-owned subsidiary, so EV includes the 30% that belongs to the minority shareholder. The notes give that stake a fair value of 120.00, but less_non_controlling_interests is 0.00, so equity value is overstated by exactly that amount (1.20 per share). The associate is handled correctly (not consolidated, added at fair value); the asymmetry is the tell: the bridge adds the stake the company owns outside its cash flows but does not deduct the stake others own inside them.",
+  "value_per_share_as_modelled": 15.2713,
+  "value_per_share_corrected": 14.0713,
+  "impact_pct": 0.08528
+}

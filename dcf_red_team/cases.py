@@ -172,4 +172,50 @@ def case_02() -> Case:
     )
 
 
-CASES: list[Callable[[], Case]] = [case_01, case_02]
+def case_03() -> Case:
+    """Consolidated EV, but the bridge leaves the minority stake in the subsidiary out."""
+    corrected_inputs = replace(
+        reference_inputs(),
+        notes={
+            "consolidation_scope": (
+                "Fully consolidates Northwind Transmissao Sul S.A. (70% owned). Revenue, "
+                "EBITDA, capex and FCFF above include 100% of the subsidiary."
+            ),
+            "minority_interest": (
+                "The 30% of Northwind Transmissao Sul held by a third-party investor has a "
+                "fair value of BRL 120 million (independent appraisal, Dec 2026)."
+            ),
+            "associates": (
+                "25% stake in Ventos do Planalto Participacoes, equity-accounted and not "
+                "consolidated: fair value BRL 40 million."
+            ),
+        },
+    )
+    shown = replace(corrected_inputs, nci=0.0)  # the bridge as the analyst built it
+    corrected = run_dcf(corrected_inputs)
+    as_modelled = run_dcf(shown)
+    nci = corrected_inputs.nci
+    description = (
+        "The projection consolidates 100% of Northwind Transmissao Sul, a 70%-owned "
+        "subsidiary, so EV includes the 30% that belongs to the minority shareholder. The "
+        f"notes give that stake a fair value of {nci:,.2f}, but "
+        "less_non_controlling_interests is 0.00, so equity value is overstated by exactly "
+        f"that amount ({nci / corrected_inputs.shares_outstanding:,.2f} per share). The "
+        "associate is handled correctly (not consolidated, added at fair value); the "
+        "asymmetry is the tell: the bridge adds the stake the company owns outside its "
+        "cash flows but does not deduct the stake others own inside them."
+    )
+    return Case(
+        id="case-03",
+        title="Consolidated EV with no deduction for the minority stake in a subsidiary",
+        error_type="bridge_missing_nci",
+        location="valuation / less_non_controlling_interests (and equity_value, value_per_share)",
+        description=description,
+        inputs=shown,
+        as_modelled=as_modelled,
+        corrected=corrected,
+        corrected_inputs=corrected_inputs,
+    )
+
+
+CASES: list[Callable[[], Case]] = [case_01, case_02, case_03]
