@@ -35,6 +35,7 @@ Built by an M&A practitioner. All companies and figures are fictional.
 | [`case-01`](cases/case-01/) | `mid_year_misapplied` | 15.2057 | 14.2724 | +6.5% |
 | [`case-02`](cases/case-02/) | `tv_double_count` | 28.0151 | 12.9059 | +117.1% |
 | [`case-03`](cases/case-03/) | `bridge_missing_nci` | 15.2713 | 14.0713 | +8.5% |
+| [`case-04`](cases/case-04/) | `wacc_book_weights` | 17.4003 | 14.0713 | +23.7% |
 
 Case folders have neutral names so an auditor that sees the path gets no hint. The answer is in each `answer_key.json`.
 
@@ -66,7 +67,7 @@ cases/<id>/
 | Step | Status |
 |---|---|
 | Engine, renderer, error taxonomy, case validation, clean control model, tests and CI | Done |
-| Planted-error cases, one per error type | 3 of 6 done (`mid_year_misapplied`, `tv_double_count`, `bridge_missing_nci`); next ones added one at a time |
+| Planted-error cases, one per error type | 4 of 6 done (`mid_year_misapplied`, `tv_double_count`, `bridge_missing_nci`, `wacc_book_weights`); next ones added one at a time |
 | Auditor: send `model.csv` to an LLM, ask for the error type and location, score against the answer key (hit, wrong type, wrong place, false positive on controls) | After the first cases |
 
 ## Quickstart

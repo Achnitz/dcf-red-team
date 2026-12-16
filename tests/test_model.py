@@ -312,3 +312,50 @@ def test_case_03_bridge_leaves_out_the_minority_stake():
     assert "BRL 120 million" in rows["minority_interest"][-1]
     assert float(rows["less_non_controlling_interests"][-1]) == 0.0
     assert float(rows["plus_associates"][-1]) == 40.0
+
+
+def test_case_04_wacc_weighted_on_book_equity():
+    case = _case("case-04")
+    inp = case.inputs
+    assert inp.mid_year and inp.terminal_method == "gordon"
+    assert case.corrected_inputs is not None
+    # weights from the notes: book vs market value of equity
+    book_w = 780.0 / (780.0 + 640.0)
+    market_w = 780.0 / (780.0 + 11.70 * 100.0)
+    assert market_w == pytest.approx(0.40)
+    assert inp.target_debt_weight == pytest.approx(book_w)
+    assert case.corrected_inputs.target_debt_weight == pytest.approx(market_w)
+
+    # independent recomputation of both valuations from the stated inputs
+    def value(w_d):
+        r = (1 - w_d) * 0.145 + w_d * 0.12 * (1 - 0.34)
+        ev, last = 0.0, 0.0
+        for t in range(5):
+            f = (inp.ebitda[t] - inp.da[t]) * 0.66 + inp.da[t] - inp.capex[t] - inp.delta_nwc[t]
+            ev += f / (1 + r) ** (t + 0.5)
+            last = f
+        ev += last * 1.045 / (r - 0.045) / (1 + r) ** 4.5
+        return r, (ev - 650.0 - 120.0 + 40.0) / 100
+
+    r_wrong, wrong = value(book_w)
+    r_right, right = value(market_w)
+    assert case.as_modelled.wacc == pytest.approx(r_wrong)
+    assert case.corrected.wacc == pytest.approx(r_right)
+    assert case.as_modelled.value_per_share == pytest.approx(wrong)
+    assert case.corrected.value_per_share == pytest.approx(right)
+    # the operating flows and the bridge are untouched: only the discount rate moves
+    assert case.as_modelled.fcff == case.corrected.fcff
+    assert case.corrected.value_per_share == reference_case().corrected.value_per_share
+    assert r_wrong < r_right and wrong > right
+    key = case.answer_key()
+    assert key["error_type"] == "wacc_book_weights"
+    assert key["value_per_share_as_modelled"] == 17.4003
+    assert key["value_per_share_corrected"] == 14.0713
+    # visible in the CSV: the weight shown ties to book equity, not to the market cap
+    # or the 40% target disclosed in the notes
+    rows = {r[1]: r for r in csv.reader(io.StringIO(render_csv(inp, case.as_modelled)))}
+    assert rows["target_debt_weight"][-1] == f"{book_w:.4f}" == "0.5493"
+    assert rows["wacc"][-1] == "0.1089"
+    assert "Book equity BRL 640 million" in rows["equity"][-1]
+    assert "market capitalisation BRL 1,170 million" in rows["equity"][-1]
+    assert "40% debt / 60% equity at market value" in rows["capital_structure"][-1]

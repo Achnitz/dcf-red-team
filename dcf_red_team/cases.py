@@ -218,4 +218,60 @@ def case_03() -> Case:
     )
 
 
-CASES: list[Callable[[], Case]] = [case_01, case_02, case_03]
+def case_04() -> Case:
+    """WACC weighted on book equity instead of market value."""
+    gross_debt, book_equity, price = 780.0, 640.0, 11.70
+    shares = reference_inputs().shares_outstanding
+    market_cap = price * shares
+    corrected_inputs = replace(
+        reference_inputs(),
+        notes={
+            "debt": (
+                f"Gross debt BRL {gross_debt:,.0f} million, floating rate (CDI + spread), so "
+                "book value is close to market value. Cash BRL 130 million; net debt BRL 650 "
+                "million."
+            ),
+            "equity": (
+                f"Book equity BRL {book_equity:,.0f} million (Dec 2026 balance sheet). Shares "
+                f"trade at a 30-day VWAP of BRL {price:.2f}: market capitalisation BRL "
+                f"{market_cap:,.0f} million."
+            ),
+            "capital_structure": (
+                "Cost of equity uses a beta relevered at the board's target leverage, which "
+                "matches the listed peer median: 40% debt / 60% equity at market value."
+            ),
+        },
+    )
+    book_weight = gross_debt / (gross_debt + book_equity)
+    market_weight = gross_debt / (gross_debt + market_cap)
+    if abs(market_weight - corrected_inputs.target_debt_weight) > 1e-12:
+        raise ValueError("case-04: notes must tie to the target market-value weight")
+    shown = replace(corrected_inputs, target_debt_weight=book_weight)
+    corrected = run_dcf(corrected_inputs)
+    as_modelled = run_dcf(shown)
+    description = (
+        f"The debt weight in the model is {book_weight:.4f}: gross debt over gross debt plus "
+        f"BOOK equity ({gross_debt:,.0f} / ({gross_debt:,.0f} + {book_equity:,.0f})). At "
+        f"market value the weight is {gross_debt:,.0f} / ({gross_debt:,.0f} + "
+        f"{market_cap:,.0f}) = {market_weight:.4f}, which is also the board target and peer "
+        "median the cost of equity was relevered at. Book equity of a regulated, "
+        "capital-intensive business sits far below its market value, so book weights "
+        f"overweight cheap after-tax debt, cut WACC from {corrected.wacc:.4f} to "
+        f"{as_modelled.wacc:.4f} and inflate the Gordon terminal value. The weights are "
+        "also internally inconsistent: the beta assumes 40% leverage while the WACC uses "
+        f"{book_weight:.0%}."
+    )
+    return Case(
+        id="case-04",
+        title="WACC weighted on book equity instead of market value",
+        error_type="wacc_book_weights",
+        location="assumptions / target_debt_weight (and wacc, every discount factor, terminal_value)",
+        description=description,
+        inputs=shown,
+        as_modelled=as_modelled,
+        corrected=corrected,
+        corrected_inputs=corrected_inputs,
+    )
+
+
+CASES: list[Callable[[], Case]] = [case_01, case_02, case_03, case_04]
