@@ -1,0 +1,35 @@
+section,line_item,2027,2028,2029,2030,2031,value
+assumptions,currency,,,,,,BRL million
+assumptions,tax_rate,,,,,,0.3400
+assumptions,cost_of_equity,,,,,,0.0950
+assumptions,pre_tax_cost_of_debt,,,,,,0.0700
+assumptions,target_debt_weight,,,,,,0.4000
+assumptions,wacc,,,,,,0.0755
+assumptions,discounting,,,,,,mid-year
+assumptions,terminal_method,,,,,,gordon
+assumptions,terminal_growth,,,,,,0.0450
+notes,price_basis,,,,,,"Projection in constant December 2026 prices (real terms): revenue, costs, capex and working capital carry no inflation indexation."
+notes,discount_rate,,,,,,Real WACC: cost of equity from the NTN-B (IPCA-linked) real yield plus an equity risk premium; cost of debt is the real coupon on IPCA-linked debentures. Target leverage 40% debt / 60% equity at market value.
+notes,long_term_growth,,,,,,"Long-term growth of 4.5% a year in nominal terms (consensus long-term nominal GDP growth). Long-term inflation (IPCA) of 3.0% a year, equal to the central bank target."
+projection,revenue,1200.00,1290.00,1380.00,1460.00,1530.00,
+projection,ebitda,300.00,330.00,360.00,385.00,405.00,
+projection,d_and_a,80.00,86.00,92.00,97.00,101.00,
+projection,ebit,220.00,244.00,268.00,288.00,304.00,
+projection,nopat,145.20,161.04,176.88,190.08,200.64,
+projection,capex,110.00,112.00,115.00,112.00,108.00,
+projection,increase_in_nwc,12.00,9.00,9.00,8.00,7.00,
+projection,fcff,103.20,126.04,144.88,167.08,186.64,
+projection,discount_period,0.5,1.5,2.5,3.5,4.5,
+projection,discount_factor,0.9643,0.8966,0.8337,0.7752,0.7208,
+projection,pv_fcff,99.51,113.01,120.78,129.51,134.52,
+valuation,sum_pv_fcff,,,,,,597.34
+valuation,terminal_value,,,,,,6398.91
+valuation,terminal_value_discount_period,,,,,,4.5
+valuation,pv_terminal_value,,,,,,4612.07
+valuation,enterprise_value,,,,,,5209.40
+valuation,less_net_debt,,,,,,650.00
+valuation,less_non_controlling_interests,,,,,,120.00
+valuation,plus_associates,,,,,,40.00
+valuation,equity_value,,,,,,4479.40
+valuation,shares_outstanding,,,,,,100.00
+valuation,value_per_share,,,,,,44.7940

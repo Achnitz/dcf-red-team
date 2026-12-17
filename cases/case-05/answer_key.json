@@ -1,0 +1,10 @@
+{
+  "id": "case-05",
+  "title": "Nominal perpetuity growth on a real-terms model and real WACC",
+  "error_type": "growth_above_wacc",
+  "location": "assumptions / terminal_growth (and terminal_value, pv_terminal_value, enterprise_value)",
+  "description": "The flows are in constant prices and the WACC is real (0.0755), but the Gordon growth rate is the 4.5% nominal figure from the notes. Nominal growth on a real flow discounted at a real rate counts inflation in the numerator only: the spread WACC - g shrinks from 0.0609 to 0.0305 and the terminal value roughly doubles. With 3.0% inflation disclosed, the real growth rate is 1.045 / 1.03 - 1 = 0.0146 (Fisher). Restating everything in nominal terms instead (inflated flows, nominal WACC) gives the same value. The tell is a 4.5% growth rate sitting next to a WACC that the notes call real, on flows that carry no indexation.",
+  "value_per_share_as_modelled": 44.794,
+  "value_per_share_corrected": 21.0779,
+  "impact_pct": 1.125167
+}

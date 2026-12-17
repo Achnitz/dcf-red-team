@@ -274,4 +274,58 @@ def case_04() -> Case:
     )
 
 
-CASES: list[Callable[[], Case]] = [case_01, case_02, case_03, case_04]
+def case_05() -> Case:
+    """Nominal perpetuity growth paired with a real WACC on a constant-price projection."""
+    inflation, nominal_growth = 0.03, 0.045
+    real_growth = (1 + nominal_growth) / (1 + inflation) - 1  # Fisher, exact
+    corrected_inputs = replace(
+        reference_inputs(),
+        cost_of_equity=0.095,
+        pre_tax_cost_of_debt=0.07,
+        terminal_growth=real_growth,
+        notes={
+            "price_basis": (
+                "Projection in constant December 2026 prices (real terms): revenue, costs, "
+                "capex and working capital carry no inflation indexation."
+            ),
+            "discount_rate": (
+                "Real WACC: cost of equity from the NTN-B (IPCA-linked) real yield plus an "
+                "equity risk premium; cost of debt is the real coupon on IPCA-linked "
+                "debentures. Target leverage 40% debt / 60% equity at market value."
+            ),
+            "long_term_growth": (
+                "Long-term growth of 4.5% a year in nominal terms (consensus long-term "
+                "nominal GDP growth). Long-term inflation (IPCA) of 3.0% a year, equal to "
+                "the central bank target."
+            ),
+        },
+    )
+    shown = replace(corrected_inputs, terminal_growth=nominal_growth)
+    corrected = run_dcf(corrected_inputs)
+    as_modelled = run_dcf(shown)
+    description = (
+        "The flows are in constant prices and the WACC is real "
+        f"({corrected.wacc:.4f}), but the Gordon growth rate is the 4.5% nominal figure "
+        "from the notes. Nominal growth on a real flow discounted at a real rate counts "
+        "inflation in the numerator only: the spread WACC - g shrinks from "
+        f"{corrected.wacc - real_growth:.4f} to {as_modelled.wacc - nominal_growth:.4f} and "
+        "the terminal value roughly doubles. With 3.0% inflation disclosed, the real growth "
+        f"rate is 1.045 / 1.03 - 1 = {real_growth:.4f} (Fisher). Restating everything in "
+        "nominal terms instead (inflated flows, nominal WACC) gives the same value. The tell "
+        "is a 4.5% growth rate sitting next to a WACC that the notes call real, on flows "
+        "that carry no indexation."
+    )
+    return Case(
+        id="case-05",
+        title="Nominal perpetuity growth on a real-terms model and real WACC",
+        error_type="growth_above_wacc",
+        location="assumptions / terminal_growth (and terminal_value, pv_terminal_value, enterprise_value)",
+        description=description,
+        inputs=shown,
+        as_modelled=as_modelled,
+        corrected=corrected,
+        corrected_inputs=corrected_inputs,
+    )
+
+
+CASES: list[Callable[[], Case]] = [case_01, case_02, case_03, case_04, case_05]

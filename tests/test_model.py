@@ -359,3 +359,56 @@ def test_case_04_wacc_weighted_on_book_equity():
     assert "Book equity BRL 640 million" in rows["equity"][-1]
     assert "market capitalisation BRL 1,170 million" in rows["equity"][-1]
     assert "40% debt / 60% equity at market value" in rows["capital_structure"][-1]
+
+
+def test_case_05_nominal_growth_on_a_real_model():
+    case = _case("case-05")
+    inp = case.inputs
+    assert inp.mid_year and inp.terminal_method == "gordon"
+    assert case.corrected_inputs is not None
+    g_nominal, inflation = 0.045, 0.03
+    g_real = 1.045 / 1.03 - 1
+    assert inp.terminal_growth == pytest.approx(g_nominal)
+    assert case.corrected_inputs.terminal_growth == pytest.approx(g_real)
+
+    # independent recomputation from the stated inputs (real WACC, constant-price flows)
+    r = 0.6 * 0.095 + 0.4 * 0.07 * (1 - 0.34)
+    flows = [
+        (inp.ebitda[t] - inp.da[t]) * 0.66 + inp.da[t] - inp.capex[t] - inp.delta_nwc[t]
+        for t in range(5)
+    ]
+    pv_explicit = sum(f / (1 + r) ** (t + 0.5) for t, f in enumerate(flows))
+    bridge = -650.0 - 120.0 + 40.0
+
+    def per_share(g):
+        tv = flows[-1] * (1 + g) / (r - g)
+        return (pv_explicit + tv / (1 + r) ** 4.5 + bridge) / 100
+
+    assert case.as_modelled.wacc == pytest.approx(r) == case.corrected.wacc
+    assert case.as_modelled.value_per_share == pytest.approx(per_share(g_nominal))
+    assert case.corrected.value_per_share == pytest.approx(per_share(g_real))
+
+    # the fix is right because a fully nominal model gives the same answer: inflate the
+    # mid-year flows, convert WACC with Fisher, keep the 4.5% nominal growth
+    r_nom = (1 + r) * (1 + inflation) - 1
+    nominal = [f * (1 + inflation) ** (t + 0.5) for t, f in enumerate(flows)]
+    pv_nom = sum(f / (1 + r_nom) ** (t + 0.5) for t, f in enumerate(nominal))
+    tv_nom = nominal[-1] * (1 + g_nominal) / (r_nom - g_nominal)
+    nominal_value = (pv_nom + tv_nom / (1 + r_nom) ** 4.5 + bridge) / 100
+    assert nominal_value == pytest.approx(case.corrected.value_per_share)
+
+    # only the terminal value moves; the explicit period and the bridge are untouched
+    assert case.as_modelled.pv_fcff == case.corrected.pv_fcff
+    assert case.as_modelled.terminal_value / case.corrected.terminal_value > 2
+    key = case.answer_key()
+    assert key["error_type"] == "growth_above_wacc"
+    assert key["value_per_share_as_modelled"] == 44.794
+    assert key["value_per_share_corrected"] == 21.0779
+    # visible in the CSV: real-terms notes, a real WACC and the nominal growth rate
+    rows = {r_[1]: r_ for r_ in csv.reader(io.StringIO(render_csv(inp, case.as_modelled)))}
+    assert rows["terminal_growth"][-1] == "0.0450"
+    assert rows["wacc"][-1] == "0.0755"
+    assert "constant December 2026 prices" in rows["price_basis"][-1]
+    assert "Real WACC" in rows["discount_rate"][-1]
+    assert "4.5% a year in nominal terms" in rows["long_term_growth"][-1]
+    assert "3.0% a year" in rows["long_term_growth"][-1]
