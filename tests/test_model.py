@@ -412,3 +412,56 @@ def test_case_05_nominal_growth_on_a_real_model():
     assert "Real WACC" in rows["discount_rate"][-1]
     assert "4.5% a year in nominal terms" in rows["long_term_growth"][-1]
     assert "3.0% a year" in rows["long_term_growth"][-1]
+
+
+def test_case_06_terminal_capex_below_da_is_perpetuated():
+    case = _case("case-06")
+    inp = case.inputs
+    assert inp.mid_year and inp.terminal_method == "gordon"
+    assert case.corrected_inputs is not None
+    # only 2031 capex differs: 45 contracted as modelled vs 7.0% of revenue guided
+    assert inp.capex[:-1] == case.corrected_inputs.capex[:-1] == reference_inputs().capex[:-1]
+    assert inp.capex[-1] == 45.0
+    assert case.corrected_inputs.capex[-1] == pytest.approx(0.07 * 1530.0) == 107.1
+    # the planted year breaks the capex >= D&A pattern of every earlier year; the fix restores it
+    assert all(c > d for c, d in zip(inp.capex[:-1], inp.da[:-1]))
+    assert inp.capex[-1] < 0.5 * inp.da[-1]
+    assert case.corrected_inputs.capex[-1] > inp.da[-1]
+
+    # independent recomputation from the stated inputs (same WACC and bridge as the control)
+    r = 0.6 * 0.145 + 0.4 * 0.12 * (1 - 0.34)
+
+    def per_share(capex_2031):
+        capex = list(inp.capex[:-1]) + [capex_2031]
+        flows = [
+            (inp.ebitda[t] - inp.da[t]) * 0.66 + inp.da[t] - capex[t] - inp.delta_nwc[t]
+            for t in range(5)
+        ]
+        ev = sum(f / (1 + r) ** (t + 0.5) for t, f in enumerate(flows))
+        ev += flows[-1] * 1.045 / (r - 0.045) / (1 + r) ** 4.5
+        return (ev - 650.0 - 120.0 + 40.0) / 100
+
+    assert case.as_modelled.value_per_share == pytest.approx(per_share(45.0))
+    assert case.corrected.value_per_share == pytest.approx(per_share(107.1))
+    # the error is the capex gap carried into 2031 FCFF and, through it, into the terminal value
+    gap = 107.1 - 45.0
+    assert case.as_modelled.fcff[-1] - case.corrected.fcff[-1] == pytest.approx(gap)
+    assert case.as_modelled.terminal_value - case.corrected.terminal_value == pytest.approx(
+        gap * 1.045 / (r - 0.045))
+    assert case.as_modelled.pv_fcff[:-1] == case.corrected.pv_fcff[:-1]
+    # most of the overstatement comes through the terminal value, not the explicit year
+    tv_part = case.as_modelled.pv_terminal_value - case.corrected.pv_terminal_value
+    explicit_part = case.as_modelled.pv_fcff[-1] - case.corrected.pv_fcff[-1]
+    assert tv_part > 10 * explicit_part
+    key = case.answer_key()
+    assert key["error_type"] == "capex_da_mismatch"
+    assert key["value_per_share_as_modelled"] == 19.8459
+    assert key["value_per_share_corrected"] == 14.1538
+    # visible in the CSV: the capex line drops below D&A in the year that is perpetuated,
+    # and the notes give the long-term guidance needed to correct it
+    rows = {r_[1]: r_ for r_ in csv.reader(io.StringIO(render_csv(inp, case.as_modelled)))}
+    assert rows["capex"][2:7] == ["110.00", "112.00", "115.00", "112.00", "45.00"]
+    assert rows["d_and_a"][6] == "101.00"
+    assert "BRL 45 million is already contracted" in rows["capex_plan"][-1]
+    assert "7.0% of revenue" in rows["long_term_capex"][-1]
+    assert "normalised year for the Gordon terminal value" in rows["terminal_year"][-1]

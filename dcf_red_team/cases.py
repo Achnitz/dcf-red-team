@@ -328,4 +328,66 @@ def case_05() -> Case:
     )
 
 
-CASES: list[Callable[[], Case]] = [case_01, case_02, case_03, case_04, case_05]
+def case_06() -> Case:
+    """Final-year capex cut below D&A, then perpetuated by the Gordon terminal value."""
+    capex_to_revenue, contracted_2031 = 0.07, 45.0
+    base = reference_inputs()
+    last = base.years[-1]
+    guided_capex = round(capex_to_revenue * base.revenue[-1], 2)
+    corrected_inputs = replace(
+        base,
+        capex=base.capex[:-1] + (guided_capex,),
+        notes={
+            "capex_plan": (
+                "Board-approved capex plan covers 2027-2030 only (BRL 110 / 112 / 115 / 112 "
+                f"million). For {last}, BRL {contracted_2031:.0f} million is already contracted "
+                "(substation protection upgrades); the rest is not yet budgeted."
+            ),
+            "long_term_capex": (
+                "Management guides long-term capex at 7.0% of revenue: replacement of the "
+                "existing asset base plus the expansion needed to grow with the concession "
+                "areas. D&A is straight-line on the regulated asset base."
+            ),
+            "terminal_year": (
+                f"{last} is used as the normalised year for the Gordon terminal value "
+                "(long-term growth 4.5% a year, nominal, consistent with the nominal WACC)."
+            ),
+        },
+    )
+    if abs(corrected_inputs.capex[-1] - capex_to_revenue * base.revenue[-1]) > 1e-9:
+        raise ValueError("case-06: guided capex must tie to 7.0% of revenue")
+    shown = replace(corrected_inputs, capex=base.capex[:-1] + (contracted_2031,))
+    corrected = run_dcf(corrected_inputs)
+    as_modelled = run_dcf(shown)
+    da_last = base.da[-1]
+    description = (
+        f"{last} capex is {contracted_2031:,.2f}: only the amount already contracted, against "
+        f"D&A of {da_last:,.2f} and revenue still growing "
+        f"{base.revenue[-1] / base.revenue[-2] - 1:.1%}. Because {last} is the normalised year "
+        "behind the Gordon terminal value, the model assumes the business replaces less than "
+        "half of its depreciating asset base every year forever while growing 4.5% a year, "
+        "which cannot hold: the asset base would shrink towards zero. A growing business in "
+        "steady state needs capex at or above D&A. The notes guide long-term capex at 7.0% "
+        f"of revenue, i.e. {guided_capex:,.2f} in {last} (capex/D&A of "
+        f"{guided_capex / da_last:.2f}x, above 1.0x like every year of 2027-2030). The "
+        f"understatement of "
+        f"{guided_capex - contracted_2031:,.2f} lifts {last} FCFF from "
+        f"{corrected.fcff[-1]:,.2f} to {as_modelled.fcff[-1]:,.2f} and flows into the terminal "
+        f"value ({corrected.terminal_value:,.2f} correct vs {as_modelled.terminal_value:,.2f} "
+        f"as modelled). The tell is the capex line: four years above D&A, then a drop to less "
+        "than half of it in the year that is perpetuated."
+    )
+    return Case(
+        id="case-06",
+        title="Terminal-year capex cut below D&A and perpetuated",
+        error_type="capex_da_mismatch",
+        location=f"projection / capex {last} (and fcff {last}, terminal_value, enterprise_value)",
+        description=description,
+        inputs=shown,
+        as_modelled=as_modelled,
+        corrected=corrected,
+        corrected_inputs=corrected_inputs,
+    )
+
+
+CASES: list[Callable[[], Case]] = [case_01, case_02, case_03, case_04, case_05, case_06]

@@ -37,6 +37,7 @@ Built by an M&A practitioner. All companies and figures are fictional.
 | [`case-03`](cases/case-03/) | `bridge_missing_nci` | 15.2713 | 14.0713 | +8.5% |
 | [`case-04`](cases/case-04/) | `wacc_book_weights` | 17.4003 | 14.0713 | +23.7% |
 | [`case-05`](cases/case-05/) | `growth_above_wacc` | 44.7940 | 21.0779 | +112.5% |
+| [`case-06`](cases/case-06/) | `capex_da_mismatch` | 19.8459 | 14.1538 | +40.2% |
 
 Case folders have neutral names so an auditor that sees the path gets no hint. The answer is in each `answer_key.json`.
 
@@ -68,8 +69,8 @@ cases/<id>/
 | Step | Status |
 |---|---|
 | Engine, renderer, error taxonomy, case validation, clean control model, tests and CI | Done |
-| Planted-error cases, one per error type | 5 of 6 done (`mid_year_misapplied`, `tv_double_count`, `bridge_missing_nci`, `wacc_book_weights`, `growth_above_wacc`); `capex_da_mismatch` next |
-| Auditor: send `model.csv` to an LLM, ask for the error type and location, score against the answer key (hit, wrong type, wrong place, false positive on controls) | After the first cases |
+| Planted-error cases, one per error type | Done: 6 of 6 (`mid_year_misapplied`, `tv_double_count`, `bridge_missing_nci`, `wacc_book_weights`, `growth_above_wacc`, `capex_da_mismatch`) |
+| Auditor: send `model.csv` to an LLM, ask for the error type and location, score against the answer key (hit, wrong type, wrong place, false positive on controls) | Next |
 
 ## Quickstart
 
