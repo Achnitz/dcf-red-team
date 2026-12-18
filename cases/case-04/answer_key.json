@@ -3,6 +3,10 @@
   "title": "WACC weighted on book equity instead of market value",
   "error_type": "wacc_book_weights",
   "location": "assumptions / target_debt_weight (and wacc, every discount factor, terminal_value)",
+  "accepted_locations": [
+    "target_debt_weight",
+    "wacc"
+  ],
   "description": "The debt weight in the model is 0.5493: gross debt over gross debt plus BOOK equity (780 / (780 + 640)). At market value the weight is 780 / (780 + 1,170) = 0.4000, which is also the board target and peer median the cost of equity was relevered at. Book equity of a regulated, capital-intensive business sits far below its market value, so book weights overweight cheap after-tax debt, cut WACC from 0.1187 to 0.1089 and inflate the Gordon terminal value. The weights are also internally inconsistent: the beta assumes 40% leverage while the WACC uses 55%.",
   "value_per_share_as_modelled": 17.4003,
   "value_per_share_corrected": 14.0713,

@@ -111,7 +111,13 @@ def test_validation_rejects_immaterial_or_unknown_errors():
     # a material deviation with a known type passes
     big = replace(clean.as_modelled,
                   value_per_share=clean.corrected.value_per_share * (1 + 2 * MIN_MATERIALITY))
-    validate_case(replace(clean, id="t", error_type="bridge_missing_nci", as_modelled=big))
+    validate_case(replace(clean, id="t", error_type="bridge_missing_nci", as_modelled=big,
+                          accepted_locations=("less_non_controlling_interests",)))
+    # a planted error needs a location to score against; a control cannot have one
+    with pytest.raises(ValueError):
+        validate_case(replace(clean, id="t", error_type="bridge_missing_nci", as_modelled=big))
+    with pytest.raises(ValueError):
+        validate_case(replace(clean, accepted_locations=("wacc",)))
 
 
 def test_rendered_csv_ties_to_engine():

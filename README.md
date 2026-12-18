@@ -55,12 +55,15 @@ cases/<id>/
   "title": "Clean reference model (control)",
   "error_type": "no_error",
   "location": "none",
+  "accepted_locations": [],
   "description": "Nothing is planted. ...",
   "value_per_share_as_modelled": 14.0713,
   "value_per_share_corrected": 14.0713,
   "impact_pct": 0.0
 }
 ```
+
+`accepted_locations` lists the line items (with the year column when the error sits in one year) that count as pointing at the error: the root cause, plus lines where the same mistake is equally visible. Controls have none.
 
 `model.csv` has up to four sections in one table: `assumptions` (tax, cost of equity and debt, weights, WACC, discounting convention, terminal method), `notes` (disclosures a reviewer needs, such as consolidation scope or minority stakes; only when a case has them), `projection` (revenue to FCFF, discount periods and factors, PV by year) and `valuation` (terminal value, EV, the bridge, value per share).
 
@@ -70,7 +73,39 @@ cases/<id>/
 |---|---|
 | Engine, renderer, error taxonomy, case validation, clean control model, tests and CI | Done |
 | Planted-error cases, one per error type | Done: 6 of 6 (`mid_year_misapplied`, `tv_double_count`, `bridge_missing_nci`, `wacc_book_weights`, `growth_above_wacc`, `capex_da_mismatch`) |
-| Auditor: send `model.csv` to an LLM, ask for the error type and location, score against the answer key (hit, wrong type, wrong place, false positive on controls) | Next |
+| Auditor: send `model.csv` to an LLM, ask for the error type and location, score against the answer key | Done: [`audit.py`](dcf_red_team/audit.py), [`run_audit.py`](dcf_red_team/run_audit.py) |
+| First audit runs on frontier models, scorecards in `results/` | Next |
+
+## The auditor
+
+[`run_audit.py`](dcf_red_team/run_audit.py) sends each `model.csv` (the control included) to a model with the list of error types and asks for a short review that ends with:
+
+```
+ERROR_TYPE: <error type id, or no_error>
+LOCATION: <line_item> [<year>]
+```
+
+[`audit.py`](dcf_red_team/audit.py) scores the answer against the answer key:
+
+| Outcome | When | Points |
+|---|---|---|
+| `hit` | right error type, location in `accepted_locations` | 1 |
+| `right_type_wrong_place` | right error type, location missing or not accepted | 0.5 |
+| `wrong_type` | a different error type | 0 |
+| `missed` | `no_error` on a case with a planted error | 0 |
+| `clean_pass` | `no_error` on a control | 1 |
+| `false_positive` | any error named on a control | 0 |
+| `unparsed` | no valid `ERROR_TYPE` line (API errors included, after two retries) | 0 |
+
+The scorecard reports detection (points over the planted cases) and false positives on controls separately, so an auditor that flags everything cannot look good. A location given without a year is not penalised; a wrong year is.
+
+```bash
+python -m dcf_red_team.run_audit --provider mock                      # offline oracle: checks the pipeline
+python -m dcf_red_team.run_audit --provider anthropic --model claude-opus-5-5
+python -m dcf_red_team.run_audit --provider openrouter --model openai/gpt-5
+```
+
+`anthropic` needs `ANTHROPIC_API_KEY` and `pip install anthropic`; `openai` and `openrouter` need `OPENAI_API_KEY` or `OPENROUTER_API_KEY` and `pip install openai`. Each run writes `results/<model>-<timestamp>.jsonl` (every response) and a `.md` scorecard.
 
 ## Quickstart
 
@@ -94,9 +129,12 @@ dcf_red_team/
   taxonomy.py     # error types
   cases.py        # case format, validation, clean reference model, CASES registry
   build_cases.py  # writes examples/ and cases/
+  audit.py        # auditor prompt, answer parsing, scoring against the answer key
+  providers.py    # mock oracle, Anthropic, OpenAI, OpenRouter
+  run_audit.py    # runs an auditor over every model and writes a scorecard
 examples/control-00/   # clean control model
 cases/case-NN/         # planted-error cases (model.csv + answer_key.json)
-tests/                 # hand-checkable engine tests, independent recomputation, case validation
+tests/                 # engine and case checks (test_model.py), auditor parsing and scoring (test_audit.py)
 ```
 
 ## License

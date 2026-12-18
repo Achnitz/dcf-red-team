@@ -34,6 +34,9 @@ class Case:
     corrected: DCFOutput     # the engine's correct result
     corrected_inputs: DCFInputs | None = None  # only when the error sits in an input
                                                # (e.g. book-value WACC weights)
+    accepted_locations: tuple[str, ...] = ()   # "line_item" or "line_item YEAR" an auditor
+                                               # may name for a hit: the root cause, plus
+                                               # lines where the same mistake is equally visible
 
     def answer_key(self) -> dict:
         return {
@@ -41,6 +44,7 @@ class Case:
             "title": self.title,
             "error_type": self.error_type,
             "location": self.location,
+            "accepted_locations": list(self.accepted_locations),
             "description": self.description,
             "value_per_share_as_modelled": round(self.as_modelled.value_per_share, 4),
             "value_per_share_corrected": round(self.corrected.value_per_share, 4),
@@ -59,6 +63,10 @@ def validate_case(case: Case) -> None:
         raise ValueError(f"{case.id}: location is required")
     if len(case.description) < 60:
         raise ValueError(f"{case.id}: description must explain the error")
+    if case.error_type == NO_ERROR and case.accepted_locations:
+        raise ValueError(f"{case.id}: a control model has no error location")
+    if case.error_type != NO_ERROR and not case.accepted_locations:
+        raise ValueError(f"{case.id}: accepted_locations is required for a planted error")
     if case.corrected != run_dcf(case.corrected_inputs or case.inputs):
         raise ValueError(f"{case.id}: corrected output must come from the engine")
     if case.error_type == NO_ERROR:
@@ -140,6 +148,7 @@ def case_01() -> Case:
         inputs=inputs,
         as_modelled=as_modelled,
         corrected=corrected,
+        accepted_locations=("terminal_value_discount_period", "pv_terminal_value"),
     )
 
 
@@ -169,6 +178,10 @@ def case_02() -> Case:
         inputs=inputs,
         as_modelled=as_modelled,
         corrected=corrected,
+        accepted_locations=(
+            f"fcff {last}", f"pv_fcff {last}", "sum_pv_fcff", "pv_terminal_value",
+            "enterprise_value",
+        ),
     )
 
 
@@ -215,6 +228,7 @@ def case_03() -> Case:
         as_modelled=as_modelled,
         corrected=corrected,
         corrected_inputs=corrected_inputs,
+        accepted_locations=("less_non_controlling_interests",),
     )
 
 
@@ -271,6 +285,7 @@ def case_04() -> Case:
         as_modelled=as_modelled,
         corrected=corrected,
         corrected_inputs=corrected_inputs,
+        accepted_locations=("target_debt_weight", "wacc"),
     )
 
 
@@ -325,6 +340,7 @@ def case_05() -> Case:
         as_modelled=as_modelled,
         corrected=corrected,
         corrected_inputs=corrected_inputs,
+        accepted_locations=("terminal_growth",),
     )
 
 
@@ -387,6 +403,7 @@ def case_06() -> Case:
         as_modelled=as_modelled,
         corrected=corrected,
         corrected_inputs=corrected_inputs,
+        accepted_locations=(f"capex {last}",),
     )
 
 

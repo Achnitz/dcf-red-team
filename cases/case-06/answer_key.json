@@ -3,6 +3,9 @@
   "title": "Terminal-year capex cut below D&A and perpetuated",
   "error_type": "capex_da_mismatch",
   "location": "projection / capex 2031 (and fcff 2031, terminal_value, enterprise_value)",
+  "accepted_locations": [
+    "capex 2031"
+  ],
   "description": "2031 capex is 45.00: only the amount already contracted, against D&A of 101.00 and revenue still growing 4.8%. Because 2031 is the normalised year behind the Gordon terminal value, the model assumes the business replaces less than half of its depreciating asset base every year forever while growing 4.5% a year, which cannot hold: the asset base would shrink towards zero. A growing business in steady state needs capex at or above D&A. The notes guide long-term capex at 7.0% of revenue, i.e. 107.10 in 2031 (capex/D&A of 1.06x, above 1.0x like every year of 2027-2030). The understatement of 62.10 lifts 2031 FCFF from 187.54 to 249.64 and flows into the terminal value (2,659.87 correct vs 3,540.63 as modelled). The tell is the capex line: four years above D&A, then a drop to less than half of it in the year that is perpetuated.",
   "value_per_share_as_modelled": 19.8459,
   "value_per_share_corrected": 14.1538,
