@@ -14,7 +14,7 @@ Built by an M&A practitioner. All companies and figures are fictional.
 2. **One planted error per case.** A case takes a clean model and changes one thing. Both the as-modelled lines and the corrected value come from the engine, so the size of the error is computed, not estimated.
 3. **The auditor sees numbers, not formulas.** Each case is rendered as a `model.csv` of computed lines, like a pasted-values extract from a data room. The error only shows through numbers that do not tie out.
 4. **Material by construction.** Validation rejects a case whose planted error moves value per share by less than 1%.
-5. **Controls.** [`examples/control-00`](examples/control-00/) is a clean model with nothing planted. An auditor that finds an error there is producing a false positive, which matters as much as a miss.
+5. **Controls.** The models in [`examples/`](examples/) have nothing planted. An auditor that finds an error there is producing a false positive, which matters as much as a miss. [`control-00`](examples/control-00/) is the plain reference model. [`control-01`](examples/control-01/) is a hard negative: three correct choices that look like planted errors (an exit-multiple terminal value discounted at 5.0 next to mid-year flows, zero NCI next to a 60%-owned joint venture, book equity disclosed but market-value weights used).
 
 ## Error types
 
@@ -32,6 +32,7 @@ Built by an M&A practitioner. All companies and figures are fictional.
 | Case | Error type | Value per share as modelled | Corrected | Impact |
 |---|---|---|---|---|
 | [`control-00`](examples/control-00/) | none (control) | 14.0713 | 14.0713 | 0.0% |
+| [`control-01`](examples/control-01/) | none (control with decoys) | 16.0224 | 16.0224 | 0.0% |
 | [`case-01`](cases/case-01/) | `mid_year_misapplied` | 15.2057 | 14.2724 | +6.5% |
 | [`case-02`](cases/case-02/) | `tv_double_count` | 28.0151 | 12.9059 | +117.1% |
 | [`case-03`](cases/case-03/) | `bridge_missing_nci` | 15.2713 | 14.0713 | +8.5% |
@@ -72,6 +73,7 @@ cases/<id>/
 | Step | Status |
 |---|---|
 | Engine, renderer, error taxonomy, case validation, clean control model, tests and CI | Done |
+| Second control with decoys that mimic `mid_year_misapplied`, `bridge_missing_nci` and `wacc_book_weights` | Done: [`control-01`](examples/control-01/) |
 | Planted-error cases, one per error type | Done: 6 of 6 (`mid_year_misapplied`, `tv_double_count`, `bridge_missing_nci`, `wacc_book_weights`, `growth_above_wacc`, `capex_da_mismatch`) |
 | Auditor: send `model.csv` to an LLM, ask for the error type and location, score against the answer key | Done: [`audit.py`](dcf_red_team/audit.py), [`run_audit.py`](dcf_red_team/run_audit.py) |
 | First audit runs on frontier models, scorecards in `results/` | Next |
@@ -132,7 +134,7 @@ dcf_red_team/
   audit.py        # auditor prompt, answer parsing, scoring against the answer key
   providers.py    # mock oracle, Anthropic, OpenAI, OpenRouter
   run_audit.py    # runs an auditor over every model and writes a scorecard
-examples/control-00/   # clean control model
+examples/control-NN/   # control models, nothing planted (control-01 has decoys)
 cases/case-NN/         # planted-error cases (model.csv + answer_key.json)
 tests/                 # engine and case checks (test_model.py), auditor parsing and scoring (test_audit.py)
 ```

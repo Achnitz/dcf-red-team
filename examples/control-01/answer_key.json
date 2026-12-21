@@ -1,0 +1,11 @@
+{
+  "id": "control-01",
+  "title": "Clean model with decoys (control)",
+  "error_type": "no_error",
+  "location": "none",
+  "accepted_locations": [],
+  "description": "Nothing is planted, but three correct choices look like planted errors. (1) The explicit flows are discounted mid-year (0.5 to 4.5) while the exit-multiple terminal value is discounted 5.0 years: right, because 7.0x 2031 EBITDA is a price at the end of 2031, not a flow earned through it (compare case-01). (2) less_non_controlling_interests is 0.00 while a 60%-owned company appears in the notes: right, because it is a joint venture, equity-accounted and outside the projected cash flows, so it is added at fair value and there is no minority to deduct (compare case-03). (3) Book equity is disclosed and would give a debt weight of 0.5493, but the model uses 0.4000 at market value, which is correct (compare case-04). An auditor that flags any of these is producing a false positive.",
+  "value_per_share_as_modelled": 16.0224,
+  "value_per_share_corrected": 16.0224,
+  "impact_pct": 0.0
+}

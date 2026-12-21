@@ -1,6 +1,6 @@
 """Write every case to disk: cases/<id>/model.csv + answer_key.json.
 
-The clean control model goes to examples/control-00/. Run from the repo root:
+Control models (nothing planted) go to examples/<id>/. Run from the repo root:
 
     python -m dcf_red_team.build_cases
 """
@@ -9,7 +9,7 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
-from .cases import CASES, Case, reference_case, validate_case
+from .cases import CASES, CONTROLS, Case, validate_case
 from .render import render_csv
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -27,14 +27,15 @@ def write_case(case: Case, base: Path) -> Path:
 
 
 def build_all(root: Path = ROOT) -> list[Path]:
-    written = [write_case(reference_case(), root / "examples")]
+    written = []
     ids = set()
-    for make in CASES:
-        case = make()
-        if case.id in ids:
-            raise ValueError(f"duplicate case id {case.id}")
-        ids.add(case.id)
-        written.append(write_case(case, root / "cases"))
+    for makers, folder in ((CONTROLS, "examples"), (CASES, "cases")):
+        for make in makers:
+            case = make()
+            if case.id in ids:
+                raise ValueError(f"duplicate case id {case.id}")
+            ids.add(case.id)
+            written.append(write_case(case, root / folder))
     return written
 
 

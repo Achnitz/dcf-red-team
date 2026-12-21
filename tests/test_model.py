@@ -6,7 +6,7 @@ from dataclasses import replace
 import pytest
 
 from dcf_red_team.cases import (
-    CASES, MIN_MATERIALITY, Case, reference_case, reference_inputs, validate_case,
+    CASES, CONTROLS, MIN_MATERIALITY, Case, reference_case, reference_inputs, validate_case,
 )
 from dcf_red_team.model import DCFInputs, run_dcf, wacc, with_terminal, with_tv_in_final_flow
 from dcf_red_team.render import render_csv
@@ -101,6 +101,56 @@ def test_reference_case_is_a_valid_control():
     assert case.answer_key()["impact_pct"] == 0
 
 
+def test_all_controls_are_valid_clean_and_distinct():
+    controls = [make() for make in CONTROLS]
+    assert [c.id for c in controls] == ["control-00", "control-01"]
+    for c in controls:
+        validate_case(c)
+        assert c.error_type == NO_ERROR and c.as_modelled == c.corrected
+        assert c.as_modelled == run_dcf(c.inputs)
+    values = {round(c.as_modelled.value_per_share, 4) for c in controls}
+    assert len(values) == len(controls)
+    case_ids = {make().id for make in CASES}
+    assert not case_ids & {c.id for c in controls}
+
+
+def test_control_01_decoys_are_correct_treatments():
+    case = next(make() for make in CONTROLS if make().id == "control-01")
+    inp = case.inputs
+    out = case.as_modelled
+    # independent recomputation from the stated inputs
+    r = 0.6 * 0.145 + 0.4 * 0.12 * (1 - 0.34)
+    pv_explicit = 0.0
+    for t in range(5):
+        f = (inp.ebitda[t] - inp.da[t]) * 0.66 + inp.da[t] - inp.capex[t] - inp.delta_nwc[t]
+        pv_explicit += f / (1 + r) ** (t + 0.5)          # mid-year explicit flows
+    tv = 7.0 * 405.0
+    pv_tv = tv / (1 + r) ** 5.0                          # exit price at end of 2031
+    ev = pv_explicit + pv_tv
+    equity = ev - 650.0 - 0.0 + 95.0                     # JV added, no minority to deduct
+    assert out.wacc == pytest.approx(r)
+    assert out.enterprise_value == pytest.approx(ev)
+    assert out.value_per_share == pytest.approx(equity / 100.0)
+    assert case.answer_key()["value_per_share_as_modelled"] == pytest.approx(16.0224, abs=1e-4)
+    # decoy 1: flows at x.5, exit value at 5.0 (the case-01 error would use 4.5)
+    assert out.discount_period == (0.5, 1.5, 2.5, 3.5, 4.5)
+    assert out.tv_discount_period == 5.0
+    # decoy 2: 60% JV equity-accounted, so NCI is zero and the stake is an associate
+    assert inp.nci == 0.0 and inp.associates == 95.0
+    assert "joint venture" in inp.notes["consolidation_scope"]
+    # decoy 3: market-value weight 780 / (780 + 11.70 * 100), not book 780 / (780 + 640)
+    assert inp.target_debt_weight == pytest.approx(780.0 / (780.0 + 1170.0))
+    assert 780.0 / (780.0 + 640.0) == pytest.approx(0.5493, abs=1e-4)
+    # sanity: implied perpetual growth in the exit multiple stays well below WACC
+    implied_g = (tv * r - out.fcff[-1]) / (tv + out.fcff[-1])
+    assert 0 < implied_g < r - 0.05
+    # the rendered model shows every decoy to the auditor
+    rows = {row[1]: row for row in csv.reader(io.StringIO(render_csv(inp, out)))}
+    assert rows["terminal_value_discount_period"][-1] == "5.0"
+    assert rows["less_non_controlling_interests"][-1] == "0.00"
+    assert "640" in rows["capital_structure"][-1]
+
+
 def test_validation_rejects_immaterial_or_unknown_errors():
     clean = reference_case()
     tiny = replace(clean.as_modelled, value_per_share=clean.corrected.value_per_share * 1.001)
@@ -162,7 +212,8 @@ def test_committed_files_match_build(tmp_path):
     from dcf_red_team.build_cases import build_all
     build_all(tmp_path)
     repo = Path(__file__).resolve().parent.parent
-    folders = [("examples", "control-00")] + [("cases", make().id) for make in CASES]
+    folders = ([("examples", make().id) for make in CONTROLS]
+               + [("cases", make().id) for make in CASES])
     for base, case_id in folders:
         for name in ("model.csv", "answer_key.json"):
             committed = (repo / base / case_id / name).read_text(encoding="utf-8")

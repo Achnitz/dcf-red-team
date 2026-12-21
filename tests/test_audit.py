@@ -136,6 +136,8 @@ def test_scorecard_lists_every_model():
     items = load_models(ROOT)
     rows = run(items, lambda _id, _s, _p: _answer(NO_ERROR))
     card = scorecard(rows, "lazy")
-    assert "False positives on controls: 0/1" in card
+    controls = sum(it["answer_key"]["error_type"] == NO_ERROR for it in items)
+    assert controls == 2
+    assert f"False positives on controls: 0/{controls}" in card
     for it in items:
         assert f"| {it['answer_key']['id']} |" in card

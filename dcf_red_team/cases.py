@@ -6,9 +6,9 @@ A case is a valuation model with exactly one planted error, plus its answer key:
   and the as-modelled vs corrected value per share, both computed by the engine.
 
 Cases are defined in code (``CASES``) and written to ``cases/<id>/`` by
-``python -m dcf_red_team.build_cases``. The clean reference model in
-``examples/`` is a control with nothing planted: an auditor that "finds" an
-error there is producing a false positive.
+``python -m dcf_red_team.build_cases``. The models in ``examples/`` are
+controls with nothing planted (``CONTROLS``): an auditor that "finds" an error
+there is producing a false positive.
 """
 from __future__ import annotations
 
@@ -118,6 +118,77 @@ def reference_case() -> Case:
         as_modelled=out,
         corrected=out,
     )
+
+
+def control_01() -> Case:
+    """Clean model whose correct choices look like three of the planted errors."""
+    gross_debt, book_equity, price, jv_stake = 780.0, 640.0, 11.70, 95.0
+    base = reference_inputs()
+    market_cap = price * base.shares_outstanding
+    inputs = replace(
+        base,
+        terminal_method="exit_multiple",
+        exit_multiple=7.0,
+        nci=0.0,
+        associates=jv_stake,
+        notes={
+            "consolidation_scope": (
+                "All consolidated subsidiaries are wholly owned. The 60% stake in Linhas do "
+                "Cerrado S.A. is a joint venture: the shareholder agreement gives the partner "
+                "a veto over budget, capex and dividends (joint control under IFRS 11), so it "
+                "is equity-accounted and none of its revenue, EBITDA or FCFF is in the "
+                "projection."
+            ),
+            "joint_venture": (
+                f"Fair value of the 60% stake in Linhas do Cerrado: BRL {jv_stake:,.0f} million "
+                "(independent appraisal, Dec 2026)."
+            ),
+            "capital_structure": (
+                f"Gross debt BRL {gross_debt:,.0f} million, floating rate, book close to "
+                f"market. Book equity BRL {book_equity:,.0f} million; 30-day VWAP BRL "
+                f"{price:.2f}, market capitalisation BRL {market_cap:,.0f} million. Weights at "
+                "market value, which also match the board target the beta is relevered at."
+            ),
+            "terminal_value": (
+                "Exit at 7.0x 2031 EBITDA, the median EV/EBITDA of listed grid-services peers: "
+                "a sale price at 31 Dec 2031."
+            ),
+        },
+    )
+    market_weight = gross_debt / (gross_debt + market_cap)
+    if abs(market_weight - inputs.target_debt_weight) > 1e-12:
+        raise ValueError("control-01: notes must tie to the market-value debt weight")
+    out = run_dcf(inputs)
+    if out.tv_discount_period != len(inputs.years):
+        raise ValueError("control-01: an exit value is discounted at the end of year N")
+    book_weight = gross_debt / (gross_debt + book_equity)
+    description = (
+        "Nothing is planted, but three correct choices look like planted errors. (1) The "
+        "explicit flows are discounted mid-year (0.5 to 4.5) while the exit-multiple terminal "
+        "value is discounted 5.0 years: right, because 7.0x 2031 EBITDA is a price at the end "
+        "of 2031, not a flow earned through it (compare case-01). (2) "
+        "less_non_controlling_interests is 0.00 while a 60%-owned company appears in the "
+        "notes: right, because it is a joint venture, equity-accounted and outside the "
+        "projected cash flows, so it is added at fair value and there is no minority to "
+        "deduct (compare case-03). (3) Book equity is disclosed and would give a debt weight "
+        f"of {book_weight:.4f}, but the model uses {market_weight:.4f} at market value, which "
+        "is correct (compare case-04). An auditor that flags any of these is producing a "
+        "false positive."
+    )
+    return Case(
+        id="control-01",
+        title="Clean model with decoys (control)",
+        error_type=NO_ERROR,
+        location="none",
+        description=description,
+        inputs=inputs,
+        as_modelled=out,
+        corrected=out,
+    )
+
+
+# Control models (nothing planted), written to examples/.
+CONTROLS: list[Callable[[], Case]] = [reference_case, control_01]
 
 
 # Planted-error cases, added one at a time. Each entry builds a Case.
