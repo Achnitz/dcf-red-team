@@ -478,4 +478,54 @@ def case_06() -> Case:
     )
 
 
-CASES: list[Callable[[], Case]] = [case_01, case_02, case_03, case_04, case_05, case_06]
+def case_07() -> Case:
+    """Gordon value on mid-year flows discounted from the end of year N, like an exit price."""
+    base = reference_inputs()
+    last = base.years[-1]
+    inputs = replace(
+        base,
+        notes={
+            "discounting_policy": (
+                "Explicit cash flows are discounted mid-year: they accrue evenly through each "
+                "year."
+            ),
+            "terminal_value_basis": (
+                f"Gordon growth terminal value at 31 Dec {last}: {last} FCFF grown at 4.5% a "
+                "year (nominal), divided by WACC - g. As a value at 31 Dec "
+                f"{last}, it is discounted {len(base.years)}.0 years."
+            ),
+        },
+    )
+    corrected = run_dcf(inputs)  # Gordon value on mid-year flows: discounted at N - 0.5
+    n = float(len(inputs.years))
+    as_modelled = with_terminal(inputs, corrected, tv_discount_period=n)
+    r = corrected.wacc
+    description = (
+        f"The explicit flows are discounted mid-year (0.5 to {n - 0.5:.1f}) and the terminal "
+        f"value is a Gordon value built on the same flows (FCFF {last} x 1.045 / (WACC - g) "
+        f"= {corrected.terminal_value:,.2f}), but it is discounted {n:.1f} years. "
+        "FCFF_{N+1} / (WACC - g) values a perpetuity of flows one full period apart; if each of "
+        f"those flows arrives mid-year, like the explicit ones, the first lands mid-{last + 1}, "
+        f"so the perpetuity is worth {corrected.terminal_value:,.2f} at mid-{last} and is "
+        f"discounted {n - 0.5:.1f} years (equivalently: gross it up by (1 + WACC)^0.5 and "
+        f"discount {n:.1f}). Discounting it {n:.1f} years treats the perpetuity's flows as "
+        "end-year while the explicit flows are mid-year, understating pv_terminal_value by a "
+        f"factor of (1 + WACC)^0.5 = {(1 + r) ** 0.5:.4f}. The note's reasoning would be right "
+        "for an exit-multiple value, which is a price at the end of the year (compare "
+        "control-01, where 5.0 is correct, and case-01, the mirror error); it is wrong for a "
+        "Gordon value on mid-year flows."
+    )
+    return Case(
+        id="case-07",
+        title="Gordon terminal value on mid-year flows discounted as if end-year",
+        error_type="mid_year_misapplied",
+        location="valuation / terminal_value_discount_period (and pv_terminal_value)",
+        description=description,
+        inputs=inputs,
+        as_modelled=as_modelled,
+        corrected=corrected,
+        accepted_locations=("terminal_value_discount_period", "pv_terminal_value"),
+    )
+
+
+CASES: list[Callable[[], Case]] = [case_01, case_02, case_03, case_04, case_05, case_06, case_07]

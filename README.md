@@ -39,6 +39,9 @@ Built by an M&A practitioner. All companies and figures are fictional.
 | [`case-04`](cases/case-04/) | `wacc_book_weights` | 17.4003 | 14.0713 | +23.7% |
 | [`case-05`](cases/case-05/) | `growth_above_wacc` | 44.7940 | 21.0779 | +112.5% |
 | [`case-06`](cases/case-06/) | `capex_da_mismatch` | 19.8459 | 14.1538 | +40.2% |
+| [`case-07`](cases/case-07/) | `mid_year_misapplied` | 13.1999 | 14.0713 | -6.2% |
+
+`case-07` is the mirror image of `case-01`: a Gordon value built on mid-year flows, discounted 5.0 years as if it were an exit price, with a note that argues for it. Together with `control-01`, where 5.0 is right, the three models test whether an auditor knows which terminal value takes which period rather than pattern-matching on "4.5 vs 5.0". It is also the first case where the error understates value.
 
 Case folders have neutral names so an auditor that sees the path gets no hint. The answer is in each `answer_key.json`.
 
@@ -75,6 +78,7 @@ cases/<id>/
 | Engine, renderer, error taxonomy, case validation, clean control model, tests and CI | Done |
 | Second control with decoys that mimic `mid_year_misapplied`, `bridge_missing_nci` and `wacc_book_weights` | Done: [`control-01`](examples/control-01/) |
 | Planted-error cases, one per error type | Done: 6 of 6 (`mid_year_misapplied`, `tv_double_count`, `bridge_missing_nci`, `wacc_book_weights`, `growth_above_wacc`, `capex_da_mismatch`) |
+| Harder cases: subtler variants of the same error types | In progress: [`case-07`](cases/case-07/) (Gordon value on mid-year flows discounted as end-year, the mirror of `case-01`) |
 | Auditor: send `model.csv` to an LLM, ask for the error type and location, score against the answer key | Done: [`audit.py`](dcf_red_team/audit.py), [`run_audit.py`](dcf_red_team/run_audit.py) |
 | First audit runs on frontier models, scorecards in `results/` | Next |
 

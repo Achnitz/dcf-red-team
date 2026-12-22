@@ -522,3 +522,46 @@ def test_case_06_terminal_capex_below_da_is_perpetuated():
     assert "BRL 45 million is already contracted" in rows["capex_plan"][-1]
     assert "7.0% of revenue" in rows["long_term_capex"][-1]
     assert "normalised year for the Gordon terminal value" in rows["terminal_year"][-1]
+
+
+def test_case_07_gordon_value_on_mid_year_flows_discounted_as_end_year():
+    case = _case("case-07")
+    inp = case.inputs
+    assert inp.mid_year and inp.terminal_method == "gordon"
+    assert case.corrected_inputs is None  # same inputs: the error is in the TV discounting
+    # independent recomputation from the stated inputs (same model as control-00)
+    r = 0.6 * 0.145 + 0.4 * 0.12 * (1 - 0.34)
+    flows = [
+        (inp.ebitda[t] - inp.da[t]) * 0.66 + inp.da[t] - inp.capex[t] - inp.delta_nwc[t]
+        for t in range(5)
+    ]
+    pv_explicit = sum(f / (1 + r) ** (t + 0.5) for t, f in enumerate(flows))
+    tv = flows[-1] * 1.045 / (r - 0.045)
+    bridge = -650.0 - 120.0 + 40.0
+    # right: a perpetuity of mid-year flows starting mid-2032 is worth tv at mid-2031
+    right = (pv_explicit + tv / (1 + r) ** 4.5 + bridge) / 100
+    # the same thing written the other way: gross up half a year, discount from 31 Dec 2031
+    assert right == pytest.approx((pv_explicit + tv * (1 + r) ** 0.5 / (1 + r) ** 5 + bridge) / 100)
+    wrong = (pv_explicit + tv / (1 + r) ** 5 + bridge) / 100
+    assert case.corrected.value_per_share == pytest.approx(right)
+    assert case.as_modelled.value_per_share == pytest.approx(wrong)
+    # the corrected side is the clean control; the error understates PV of the TV by (1 + WACC)^0.5
+    assert case.corrected == reference_case().corrected
+    assert case.corrected.pv_terminal_value / case.as_modelled.pv_terminal_value == pytest.approx((1 + r) ** 0.5)
+    assert case.as_modelled.pv_fcff == case.corrected.pv_fcff
+    assert case.as_modelled.terminal_value == case.corrected.terminal_value
+    assert case.impact() < 0  # an understatement: errors do not all push value up
+    key = case.answer_key()
+    assert key["error_type"] == "mid_year_misapplied"
+    assert key["value_per_share_as_modelled"] == 13.1999
+    assert key["value_per_share_corrected"] == 14.0713
+    # visible in the CSV: a Gordon value on mid-year flows at 5.0, with a note whose
+    # reasoning only holds for an exit price (the mirror image of case-01 and control-01)
+    rows = {r_[1]: r_ for r_ in csv.reader(io.StringIO(render_csv(inp, case.as_modelled)))}
+    assert rows["terminal_method"][-1] == "gordon"
+    assert rows["discounting"][-1] == "mid-year"
+    assert rows["discount_period"][2:7] == ["0.5", "1.5", "2.5", "3.5", "4.5"]
+    assert rows["terminal_value_discount_period"][-1] == "5.0"
+    assert "discounted mid-year" in rows["discounting_policy"][-1]
+    assert "discounted 5.0 years" in rows["terminal_value_basis"][-1]
+    assert float(rows["terminal_value"][-1]) == pytest.approx(tv, abs=0.005)

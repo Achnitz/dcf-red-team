@@ -1,0 +1,14 @@
+{
+  "id": "case-07",
+  "title": "Gordon terminal value on mid-year flows discounted as if end-year",
+  "error_type": "mid_year_misapplied",
+  "location": "valuation / terminal_value_discount_period (and pv_terminal_value)",
+  "accepted_locations": [
+    "terminal_value_discount_period",
+    "pv_terminal_value"
+  ],
+  "description": "The explicit flows are discounted mid-year (0.5 to 4.5) and the terminal value is a Gordon value built on the same flows (FCFF 2031 x 1.045 / (WACC - g) = 2,647.11), but it is discounted 5.0 years. FCFF_{N+1} / (WACC - g) values a perpetuity of flows one full period apart; if each of those flows arrives mid-year, like the explicit ones, the first lands mid-2032, so the perpetuity is worth 2,647.11 at mid-2031 and is discounted 4.5 years (equivalently: gross it up by (1 + WACC)^0.5 and discount 5.0). Discounting it 5.0 years treats the perpetuity's flows as end-year while the explicit flows are mid-year, understating pv_terminal_value by a factor of (1 + WACC)^0.5 = 1.0577. The note's reasoning would be right for an exit-multiple value, which is a price at the end of the year (compare control-01, where 5.0 is correct, and case-01, the mirror error); it is wrong for a Gordon value on mid-year flows.",
+  "value_per_share_as_modelled": 13.1999,
+  "value_per_share_corrected": 14.0713,
+  "impact_pct": -0.061931
+}
